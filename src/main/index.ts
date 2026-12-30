@@ -24,6 +24,7 @@ const send = (channel: string, ...args: unknown[]) => {
 let building = false
 let again = false
 let wantGit = false
+let lastSent = ''
 async function rebuild(freshGit = false) {
   wantGit ||= freshGit
   if (building) { again = true; return }
@@ -32,7 +33,10 @@ async function rebuild(freshGit = false) {
     const git = wantGit
     wantGit = false
     snapshot = await buildSnapshot(git)
-    send('state', snapshot)
+    // Transcripts change constantly while sessions run, usually without changing anything
+    // shown here. Skipping identical snapshots spares the page a full re-render each time.
+    const serialized = JSON.stringify(snapshot)
+    if (serialized !== lastSent) { lastSent = serialized; send('state', snapshot) }
   } catch (e) {
     console.error('snapshot failed', e)
   } finally {
@@ -44,7 +48,10 @@ async function rebuild(freshGit = false) {
 let timer: NodeJS.Timeout | null = null
 // Throttled, not debounced: transcripts change constantly while sessions run, and
 // a timer that restarted on every change would never fire.
-const rebuildSoon = (ms = 900, freshGit = false) => {
+/** How long to wait before refreshing: quick when in front, slow when not being looked at. */
+const pace = () => (!win || win.isDestroyed() || win.isMinimized() || !win.isVisible() ? 30_000 : win.isFocused() ? 1200 : 8000)
+
+const rebuildSoon = (ms = pace(), freshGit = false) => {
   wantGit ||= freshGit
   if (timer) return
   timer = setTimeout(() => { timer = null; void rebuild() }, ms)
@@ -63,7 +70,7 @@ function watch() {
     }
   }
   // Git state changes without touching any of the folders above.
-  setInterval(() => { if (win?.isFocused()) rebuildSoon(0, true) }, 30_000)
+  setInterval(() => { if (win?.isFocused()) rebuildSoon(0, true) }, 60_000)
 }
 
 function menu() {
@@ -111,8 +118,9 @@ function createWindow() {
     backgroundColor: '#161b26',
     webPreferences: {
       preload: path.join(here, '../preload/index.cjs'), contextIsolation: true, sandbox: true,
-      // Terminals must keep drawing while the window is in the background.
-      backgroundThrottling: false,
+      // Leave Chromium's background throttling on: a hidden window should cost almost
+      // nothing. Only the screenshot self-check needs an unfocused window to keep painting.
+      backgroundThrottling: !process.env.CODE_CONSOLE_SHOT,
     },
   })
   // This window only ever shows our own UI; anything else opens in the browser.
@@ -121,7 +129,11 @@ function createWindow() {
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (e) => e.preventDefault())
-  win.on('focus', () => rebuildSoon(100, true))
+  win.on('focus', () => {
+    // Catch up straight away, replacing any slow background timer.
+    if (timer) { clearTimeout(timer); timer = null }
+    rebuildSoon(100, true)
+  })
   win.on('close', (e) => {
     if (ptyCount() === 0 || process.env.CODE_CONSOLE_NO_CONFIRM) return
     const choice = dialog.showMessageBoxSync(win!, {

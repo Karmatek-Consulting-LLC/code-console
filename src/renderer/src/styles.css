@@ -62,12 +62,16 @@ kbd { font: inherit; font-size: 11px; color: var(--slate); border: 1px solid var
 /* Lamps: the one loud thing in the interface. */
 .lamp { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1.5px var(--rail); }
 .lamp.working { background: var(--teal); box-shadow: 0 0 0 3px rgb(86 199 179 / 0.16); }
-.lamp.waiting { background: var(--amber); box-shadow: 0 0 0 3px rgb(240 179 84 / 0.2); animation: beacon 1.6s ease-in-out infinite; }
+.lamp.waiting { background: var(--amber); box-shadow: 0 0 0 3px rgb(240 179 84 / 0.2); position: relative; }
+/* Three pulses when a session starts waiting, then still. An endless animation here
+   kept the whole window repainting at 60fps and cost real battery. The pulse only
+   animates transform and opacity, which the compositor handles without repainting. */
+.lamp.waiting::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--amber); opacity: 0; animation: beacon 1.4s ease-out 3; }
 .lamp.idle { background: transparent; box-shadow: inset 0 0 0 2px var(--teal); }
 .lamp.done { background: var(--steel); box-shadow: none; }
 .lamp.failed { background: var(--coral); box-shadow: none; }
-@keyframes beacon { 50% { box-shadow: 0 0 0 6px rgb(240 179 84 / 0); } }
-@media (prefers-reduced-motion: reduce) { .lamp.waiting { animation: none; } }
+@keyframes beacon { from { transform: scale(1); opacity: 0.55; } to { transform: scale(2.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .lamp.waiting::after { animation: none; } }
 
 /* Sidebar */
 .side { background: var(--deck); border-right: 1px solid var(--rail); display: flex; flex-direction: column; min-height: 0; }

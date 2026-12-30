@@ -9,8 +9,9 @@ import { HOME } from './paths.ts'
 import { readPlans, readTasks } from './store.ts'
 
 // Git status for every worktree is the expensive part, and transcripts change many
-// times a minute while sessions run, so git results are reused for a short while.
-const GIT_TTL_MS = 20_000
+// times a minute while sessions run, so git results are reused. The window asks for
+// fresh ones when it comes to the front, once a minute while focused, and after changes.
+const GIT_TTL_MS = 5 * 60_000
 let gitCache: { key: string; at: number; projects: Project[] } | null = null
 
 export async function buildSnapshot(freshGit = false): Promise<Snapshot> {
