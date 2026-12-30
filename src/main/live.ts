@@ -61,7 +61,9 @@ export async function readLive(): Promise<Map<string, LiveSession>> {
     if (!s?.sessionId || s.spare || !alive(s.pid)) return
     const job = s.jobId ? jobs.get(s.jobId) : undefined
     if (s.jobId) jobsWithProcess.add(s.jobId)
-    const status = String(job?.state || s.status || 'idle')
+    // While its process is alive, the session's own status is the accurate one. The job
+    // record says 'blocked' for a session that is merely idle and waiting for a prompt.
+    const status = String(s.status || job?.state || 'idle')
     out.set(s.sessionId, {
       sessionId: s.sessionId, cwd: String(s.cwd || ''), startedAt: ms(s.startedAt),
       pid: s.pid, status, lamp: lampFor(status, true), kind: String(s.kind || 'interactive'),

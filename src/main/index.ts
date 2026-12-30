@@ -2,12 +2,12 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { execFile } from 'node:child_process'
-import type { ActionResult, DeleteSessionOptions, RemoveOptions, Snapshot, SpawnOptions, Task } from '../shared/types.ts'
+import type { ActionResult, DeleteSessionOptions, OpenSessionOptions, OpenSessionResult, RemoveOptions, Snapshot, SpawnOptions, Task } from '../shared/types.ts'
+import { forgetBackground, startBackground, stopBackground } from './bg.ts'
 import { createWorktree, removeWorktree } from './git.ts'
 import { readLive } from './live.ts'
 import { JOBS_DIR, PROJECTS_DIR, SESSIONS_DIR, PLANS_DIR, CLAUDE_PLANS_DIR, HOME } from './paths.ts'
-import { cleanEnv, killAll, killPty, ptyCount, ptyCwds, replayPty, resizePty, shq, spawnPty, writePty } from './pty.ts'
+import { keepPty, killAll, killPty, ptyCwds, replayPty, resizePty, shellCount, spawnPty, writePty } from './pty.ts'
 import { buildSnapshot } from './snapshot.ts'
 import { readTasks, removePlan, removeTask, savePlan, saveTask } from './store.ts'
 import { readTranscript } from './transcript.ts'
@@ -135,11 +135,13 @@ function createWindow() {
     rebuildSoon(100, true)
   })
   win.on('close', (e) => {
-    if (ptyCount() === 0 || process.env.CODE_CONSOLE_NO_CONFIRM) return
+    // Claude sessions keep running without this app, so only plain shells are worth a warning.
+    const shells = shellCount()
+    if (shells === 0 || process.env.CODE_CONSOLE_NO_CONFIRM) return
     const choice = dialog.showMessageBoxSync(win!, {
-      type: 'question', buttons: ['Close and end sessions', 'Cancel'], defaultId: 1, cancelId: 1,
-      message: `${ptyCount()} terminal${ptyCount() === 1 ? ' is' : 's are'} still open`,
-      detail: 'Closing ends them. Claude sessions can be resumed later from the session list.',
+      type: 'question', buttons: ['Close', 'Cancel'], defaultId: 1, cancelId: 1,
+      message: `${shells} shell${shells === 1 ? ' is' : 's are'} still open`,
+      detail: 'Closing ends anything running in them. Claude sessions are not affected: they keep running and can be reopened from the session list.',
     })
     if (choice === 1) e.preventDefault()
   })
@@ -177,6 +179,48 @@ async function selfCheck(w: BrowserWindow) {
   app.exit(0)
 }
 
+/**
+ * Opens a Claude session in a terminal: joins it if it is already running in the
+ * background, wakes it if it is stopped, or starts a new one. The terminal is only
+ * attached to the session, so closing it does not end the session.
+ */
+async function openSession(opts: OpenSessionOptions): Promise<OpenSessionResult> {
+  const cwd = String(opts?.cwd || HOME)
+  const resume = opts?.resume ? String(opts.resume) : undefined
+  const transient = Boolean(opts?.transient)
+  let jobId = ''
+  let sessionId = resume ?? ''
+  let copy = false
+  let woke = false
+
+  const live = resume ? (await readLive()).get(resume) : undefined
+  if (live?.pid && live.background && live.jobId) {
+    jobId = live.jobId
+  } else {
+    if (live?.pid && !opts?.allowCopy) {
+      return { error: 'This session is open in a terminal outside this app.', elsewhere: true }
+    }
+    const started = await startBackground({
+      cwd, resume, name: opts?.name ? String(opts.name) : undefined, prompt: opts?.prompt ? String(opts.prompt) : undefined,
+    })
+    if ('error' in started) return started
+    jobId = started.jobId
+    sessionId = started.sessionId
+    copy = started.copy
+    woke = true
+  }
+
+  const pty = spawnPty(
+    // Only a session woken for a passing look goes back to sleep when its unused tab closes.
+    { kind: 'claude', cwd: HOME, args: ['attach', jobId], sleepOnClose: woke && transient && Boolean(resume) ? jobId : undefined },
+    (id, data) => send('pty:data', id, data),
+    (id, code) => { send('pty:exit', id, code); rebuildSoon(300, true) },
+  )
+  rebuildSoon(800)
+  if ('error' in pty) return pty
+  return { pty, sessionId, jobId, copy }
+}
+
 const inside = (dir: string, root: string) => dir === root || dir.startsWith(root + path.sep)
 
 /** Removes a worktree after checking nothing is still working in it. */
@@ -192,27 +236,30 @@ async function removeWorktreeChecked(projectId: string, wtPath: string, opts: Re
   return removeWorktree(project.id, wt, { force: Boolean(opts?.force), deleteBranch: Boolean(opts?.deleteBranch) })
 }
 
-/** Asks Claude Code to drop a finished background session from its own list. Best effort. */
-function forgetJob(jobId: string): Promise<void> {
-  return new Promise((resolve) => {
-    if (!/^[A-Za-z0-9_-]+$/.test(jobId)) { resolve(); return }
-    const sh = process.env.SHELL || '/bin/zsh'
-    execFile(sh, ['-l', '-c', `claude rm ${shq(jobId)}`], { timeout: 20000, env: cleanEnv(process.env), cwd: HOME }, () => resolve())
-  })
-}
-
 async function deleteSession(id: string, opts: DeleteSessionOptions): Promise<ActionResult> {
   const s = snapshot.sessions.find((x) => x.id === id)
   if (!s) return { error: 'That session is no longer listed.' }
-  const live = (await readLive()).get(id)
-  if (live?.pid) return { error: 'This session is still running. Stop it, or close its terminal, before deleting it.' }
+  let live = (await readLive()).get(id)
+  if (live?.pid && live.background && live.jobId) {
+    // Deleting is one of the two ways a session is meant to stop. Stop it, then wait for it to exit.
+    await stopBackground(live.jobId)
+    for (let i = 0; i < 25 && live?.pid; i++) {
+      await new Promise((r) => setTimeout(r, 200))
+      live = (await readLive()).get(id)
+    }
+  }
+  if (live?.pid) {
+    return { error: live.background
+      ? 'This session did not stop when asked. Try again in a moment.'
+      : 'This session is open in a terminal outside this app. Close it there before deleting it.' }
+  }
 
   const project = snapshot.projects.find((p) => p.id === s.projectId)
   const wt = project?.worktrees.find((w) => w.path === s.worktreePath && !w.isMain)
   let note = ''
   // `claude rm` also removes the job's worktree when it judges that safe, so it only
   // runs when the worktree is going anyway or there is none to lose.
-  if (live?.jobId && (opts?.removeWorktree || !wt)) await forgetJob(live.jobId)
+  if (live?.jobId && (opts?.removeWorktree || !wt)) await forgetBackground(live.jobId)
   if (opts?.removeWorktree && wt) {
     const removed = await removeWorktreeChecked(s.projectId, wt.path, opts)
     // Stop here so a failed cleanup does not leave a worktree with no session pointing at it.
@@ -254,6 +301,8 @@ function ipc() {
     rebuildSoon(1500)
     return result
   })
+  ipcMain.handle('session:open', (_e, opts: OpenSessionOptions) => openSession(opts))
+  ipcMain.on('pty:keep', (_e, id: string) => keepPty(id))
   ipcMain.on('pty:write', (_e, id: string, data: string) => writePty(id, data))
   ipcMain.on('pty:resize', (_e, id: string, cols: number, rows: number) => resizePty(id, cols, rows))
   ipcMain.on('pty:kill', (_e, id: string) => killPty(id))

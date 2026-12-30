@@ -20,11 +20,15 @@ Requires Node 22.18+ (the scripts run TypeScript directly), pnpm, git, and the
   repository, with title, branch and last activity. A lamp shows live state:
   teal while working, amber when a session needs you, and those are pinned to
   the top. Click a session to open it in a terminal. That tab is temporary
-  (italic title) and is replaced by the next session you click, so browsing
-  never piles up Claude processes; typing in it or double-clicking keeps it.
-  Option-click reads the conversation without starting anything. Background
-  sessions are attached to rather than duplicated, and a session already open
-  in another terminal shows its conversation with the option to open a copy.
+  (italic title) and is replaced by the next session you click; typing in it or
+  double-clicking keeps it. Option-click reads the conversation without
+  starting anything.
+- **Sessions outlive the app.** Claude sessions run as Claude Code background
+  sessions, and a tab is only attached to one. Closing a tab or quitting the
+  app leaves the session running; reopen it from the list. A session stops when
+  Claude finishes, when you delete it, or with `claude stop <id>`. One
+  exception keeps browsing cheap: a stopped session that was woken by a single
+  click, and never used, goes back to sleep when its temporary tab closes.
 - **Worktrees.** Each repository's worktrees with branch, uncommitted count,
   commits to push or pull, and the sessions that ran there. Start Claude or a
   shell in any of them, or create a new worktree and start a session in it.
@@ -33,7 +37,7 @@ Requires Node 22.18+ (the scripts run TypeScript directly), pnpm, git, and the
   in the same step. "Remove" on a worktree deletes just the worktree. Both ask
   first and say what is lost: uncommitted changes need an explicit choice to
   discard, a branch is deleted only if fully merged, the main checkout is never
-  removed, and nothing is removed while a session is still running there.
+  removed, and a worktree is not removed while a session is still running there.
 - **Tasks.** A four-column board. A task has notes, a project, an optional plan,
   and linked sessions. "Start Claude session" opens a session with the task as
   its first prompt and links it automatically.
@@ -56,8 +60,9 @@ Requires Node 22.18+ (the scripts run TypeScript directly), pnpm, git, and the
 ## How it works
 
 Code Console reads Claude Code's files and changes them in one case only:
-deleting a session moves its transcript to the Trash (and, for a finished
-background session, runs `claude rm` so Claude Code forgets it too).
+deleting a session stops it if it is running, moves its transcript to the
+Trash, and runs `claude rm` so Claude Code forgets it too. Sessions are started
+with `claude --bg`, joined with `claude attach`, and stopped with `claude stop`.
 
 | Source | Used for |
 | --- | --- |

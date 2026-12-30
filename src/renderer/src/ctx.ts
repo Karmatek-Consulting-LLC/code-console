@@ -3,7 +3,7 @@ import type { SessionInfo, Snapshot, Task } from '../../shared/types.ts'
 
 export type Tab =
   | { id: 'board'; kind: 'board' }
-  | { id: string; kind: 'term'; ptyId: string; ptyKind: 'claude' | 'shell'; title: string; cwd: string; sessionId?: string; exited?: boolean; /** Opened by a single click; replaced by the next one until it is used. */ transient?: boolean }
+  | { id: string; kind: 'term'; ptyId: string; ptyKind: 'claude' | 'shell'; title: string; cwd: string; startedAt: number; sessionId?: string; exited?: boolean; /** Opened by a single click; replaced by the next one until it is used. */ transient?: boolean }
   | { id: 'preview'; kind: 'transcript'; sessionId: string }
   | { id: string; kind: 'plan'; planId: string }
 

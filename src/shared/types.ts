@@ -105,6 +105,23 @@ export interface SpawnOptions {
   args?: string[]
 }
 
+export interface OpenSessionOptions {
+  /** Where a new session starts. For an existing session, the directory it was started in. */
+  cwd: string
+  /** The session to open. Omit to start a new one. */
+  resume?: string
+  name?: string
+  prompt?: string
+  /** Opened just to look at: if the tab closes unused, a session woken for it is put back to sleep. */
+  transient?: boolean
+  /** Allow opening a separate copy when the session is in use in another terminal. */
+  allowCopy?: boolean
+}
+
+export type OpenSessionResult =
+  | { pty: PtyInfo; sessionId: string; jobId: string; copy: boolean }
+  | { error: string; /** The session is open in a terminal outside this app. */ elsewhere?: boolean }
+
 export interface PtyInfo {
   id: string
   cwd: string
@@ -131,6 +148,10 @@ export interface ConsoleApi {
   refresh(): Promise<void>
   readTranscript(file: string): Promise<TranscriptItem[]>
   spawn(opts: SpawnOptions): Promise<PtyInfo | { error: string }>
+  /** Start, wake or join a Claude session and attach a terminal to it. */
+  openSession(opts: OpenSessionOptions): Promise<OpenSessionResult>
+  /** Mark a terminal as in use, so closing it leaves its session running. */
+  keep(id: string): void
   write(id: string, data: string): void
   resize(id: string, cols: number, rows: number): void
   kill(id: string): void
