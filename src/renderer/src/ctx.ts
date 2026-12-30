@@ -3,15 +3,17 @@ import type { SessionInfo, Snapshot, Task } from '../../shared/types.ts'
 
 export type Tab =
   | { id: 'board'; kind: 'board' }
-  | { id: string; kind: 'term'; ptyId: string; ptyKind: 'claude' | 'shell'; title: string; cwd: string; sessionId?: string; exited?: boolean }
+  | { id: string; kind: 'term'; ptyId: string; ptyKind: 'claude' | 'shell'; title: string; cwd: string; sessionId?: string; exited?: boolean; /** Opened by a single click; replaced by the next one until it is used. */ transient?: boolean }
   | { id: 'preview'; kind: 'transcript'; sessionId: string }
   | { id: string; kind: 'plan'; planId: string }
 
 export interface Actions {
-  /** Show a session: its terminal if one is open here, otherwise its conversation. */
+  /** Open a session's terminal in a temporary tab, replacing the last temporary one. */
   openSession(s: SessionInfo): void
-  /** Continue a session in a terminal. */
+  /** Open a session's terminal in a tab that stays. */
   resumeSession(s: SessionInfo): void
+  /** Read a session's conversation without starting it. */
+  previewSession(s: SessionInfo): void
   newSession(cwd: string, opts?: { prompt?: string; name?: string; taskId?: string }): void
   newShell(cwd: string): void
   openPlan(planId: string): void

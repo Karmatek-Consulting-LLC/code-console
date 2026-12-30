@@ -19,9 +19,12 @@ Requires Node 22.18+ (the scripts run TypeScript directly), pnpm, git, and the
 - **Sessions.** Every transcript under `~/.claude/projects`, grouped by
   repository, with title, branch and last activity. A lamp shows live state:
   teal while working, amber when a session needs you, and those are pinned to
-  the top. Click a session to read the conversation; double-click (or "Resume in
-  terminal") to continue it in a real terminal. Background sessions are attached
-  to rather than duplicated.
+  the top. Click a session to open it in a terminal. That tab is temporary
+  (italic title) and is replaced by the next session you click, so browsing
+  never piles up Claude processes; typing in it or double-clicking keeps it.
+  Option-click reads the conversation without starting anything. Background
+  sessions are attached to rather than duplicated, and a session already open
+  in another terminal shows its conversation with the option to open a copy.
 - **Worktrees.** Each repository's worktrees with branch, uncommitted count,
   commits to push or pull, and the sessions that ran there. Start Claude or a
   shell in any of them, or create a new worktree and start a session in it.

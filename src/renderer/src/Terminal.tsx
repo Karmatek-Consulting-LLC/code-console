@@ -16,7 +16,9 @@ const THEME = {
   brightBlue: '#a3c1f5', brightMagenta: '#d9bdf1', brightCyan: '#8adccc', brightWhite: '#f1f4f9',
 }
 
-export function TerminalPane({ ptyId, visible, focused }: { ptyId: string; visible: boolean; focused: boolean }) {
+export function TerminalPane({ ptyId, visible, focused, onUse }: { ptyId: string; visible: boolean; focused: boolean; onUse?: () => void }) {
+  const used = useRef(onUse)
+  used.current = onUse
   const host = useRef<HTMLDivElement>(null)
   const term = useRef<XTerm | null>(null)
   const fit = useRef<FitAddon | null>(null)
@@ -44,6 +46,10 @@ export function TerminalPane({ ptyId, visible, focused }: { ptyId: string; visib
       return true
     })
     t.onData((d) => api.write(ptyId, d))
+    // Keystrokes and pastes mean the tab is in use (onData alone also fires for the terminal's automatic replies).
+    t.onKey(() => used.current?.())
+    const onPaste = () => used.current?.()
+    host.current?.addEventListener('paste', onPaste)
     t.onResize(({ cols, rows }) => api.resize(ptyId, cols, rows))
 
     // Open only once the terminal font is ready, or xterm measures the fallback's cell width.
@@ -68,6 +74,7 @@ export function TerminalPane({ ptyId, visible, focused }: { ptyId: string; visib
     return () => {
       disposed = true
       ro.disconnect()
+      host.current?.removeEventListener('paste', onPaste)
       sinks.delete(ptyId)
       t.dispose()
     }

@@ -49,18 +49,66 @@ export function App() {
     setActiveId(id)
   }, [])
 
-  const startTerm = useCallback(async (opts: SpawnOptions, meta: Pick<TermTab, 'title' | 'sessionId'>) => {
+  const closeTab = useCallback((id: string) => {
+    if (id === 'board') return
+    const { tabs: ts, activeId: current, splitId: split } = live.current
+    const tab = ts.find((t) => t.id === id)
+    if (!tab) return
+    if (tab.kind === 'term' && !tab.exited) api.kill(tab.ptyId)
+    const rest = ts.filter((t) => t.id !== id)
+    setTabs(rest)
+    if (split === id) setSplitId(null)
+    if (current === id) {
+      const i = ts.findIndex((t) => t.id === id)
+      const next = split && split !== id ? split : (rest[Math.min(i, rest.length - 1)] ?? rest[0]).id
+      if (next === split) setSplitId(null)
+      setActiveId(next)
+    }
+  }, [])
+
+  const startTerm = useCallback(async (opts: SpawnOptions, meta: Pick<TermTab, 'title' | 'sessionId' | 'transient'>): Promise<boolean> => {
     const result = await api.spawn(opts)
-    if ('error' in result) { say(result.error); return }
+    if ('error' in result) { say(result.error); return false }
+    // Only one temporary tab at a time, so browsing the list never piles up Claude processes.
+    if (meta.transient) {
+      for (const t of live.current.tabs) if (t.kind === 'term' && t.transient) closeTab(t.id)
+    }
     const tab: TermTab = { id: result.id, kind: 'term', ptyId: result.id, ptyKind: opts.kind, cwd: opts.cwd, ...meta }
     setTabs((ts) => [...ts, tab])
     focusTab(tab.id)
-  }, [focusTab, say])
+    return true
+  }, [closeTab, focusTab, say])
+
+  const keepTab = useCallback((id: string) => {
+    setTabs((ts) => (ts.some((t) => t.id === id && t.kind === 'term' && t.transient)
+      ? ts.map((t) => (t.id === id && t.kind === 'term' ? { ...t, transient: false } : t))
+      : ts))
+  }, [])
+
+  /** Starts the right kind of terminal for a session. Resolves false if it could not start. */
+  const launch = useCallback((s: SessionInfo, transient: boolean): Promise<boolean> => {
+    const home = live.current.snap?.home || '/'
+    if (s.live?.background && s.live.jobId && isRunning(s)) {
+      // A background session is already running; join it rather than starting a second copy.
+      return startTerm({ kind: 'claude', cwd: home, args: ['attach', s.live.jobId] }, { title: s.title, sessionId: s.id, transient })
+    }
+    if (isRunning(s)) {
+      // Open in another terminal. Fork so the two do not write to the same conversation.
+      return startTerm({ kind: 'claude', cwd: s.cwd, args: ['--resume', s.id, '--fork-session'] }, { title: `${s.title} (copy)`, transient })
+    }
+    return startTerm({ kind: 'claude', cwd: s.cwd, args: ['--resume', s.id] }, { title: s.title, sessionId: s.id, transient })
+  }, [startTerm])
 
   const actions: Actions = useMemo(() => ({
     openSession(s) {
       const open = live.current.tabs.find((t) => t.kind === 'term' && t.sessionId === s.id && !t.exited)
       if (open) { focusTab(open.id); return }
+      // A session open in another terminal would have to be copied; that is a choice, not a click.
+      if (isRunning(s) && !s.live?.background) { actions.previewSession(s); return }
+      // If it cannot start (its folder is gone, say), the conversation is still worth showing.
+      void launch(s, true).then((ok) => { if (!ok) actions.previewSession(s) })
+    },
+    previewSession(s) {
       setTabs((ts) => {
         const preview: Tab = { id: 'preview', kind: 'transcript', sessionId: s.id }
         return ts.some((t) => t.id === 'preview') ? ts.map((t) => (t.id === 'preview' ? preview : t)) : [...ts, preview]
@@ -69,17 +117,8 @@ export function App() {
     },
     resumeSession(s) {
       const open = live.current.tabs.find((t) => t.kind === 'term' && t.sessionId === s.id && !t.exited)
-      if (open) { focusTab(open.id); return }
-      const home = live.current.snap?.home || '/'
-      if (s.live?.background && s.live.jobId && isRunning(s)) {
-        // A background session is already running; join it rather than starting a second copy.
-        void startTerm({ kind: 'claude', cwd: home, args: ['attach', s.live.jobId] }, { title: s.title, sessionId: s.id })
-      } else if (isRunning(s)) {
-        // Open in another terminal. Fork so the two do not write to the same conversation.
-        void startTerm({ kind: 'claude', cwd: s.cwd, args: ['--resume', s.id, '--fork-session'] }, { title: `${s.title} (copy)` })
-      } else {
-        void startTerm({ kind: 'claude', cwd: s.cwd, args: ['--resume', s.id] }, { title: s.title, sessionId: s.id })
-      }
+      if (open) { keepTab(open.id); focusTab(open.id); return }
+      void launch(s, false)
     },
     newSession(cwd, opts = {}) {
       const sessionId = uid()
@@ -130,24 +169,7 @@ export function App() {
       void api.removeTask(id)
     },
     toast: say,
-  }), [focusTab, startTerm, say])
-
-  const closeTab = useCallback((id: string) => {
-    if (id === 'board') return
-    const { tabs: ts, activeId: current, splitId: split } = live.current
-    const tab = ts.find((t) => t.id === id)
-    if (!tab) return
-    if (tab.kind === 'term' && !tab.exited) api.kill(tab.ptyId)
-    const rest = ts.filter((t) => t.id !== id)
-    setTabs(rest)
-    if (split === id) setSplitId(null)
-    if (current === id) {
-      const i = ts.findIndex((t) => t.id === id)
-      const next = split && split !== id ? split : (rest[Math.min(i, rest.length - 1)] ?? rest[0]).id
-      if (next === split) setSplitId(null)
-      setActiveId(next)
-    }
-  }, [])
+  }), [focusTab, startTerm, launch, keepTab, say])
 
   useEffect(() => api.onPtyExit((id, code) => {
     // A clean exit closes the tab, like a normal terminal. A failure stays so the error can be read.
@@ -240,7 +262,8 @@ export function App() {
               const on = t.id === activeId || t.id === splitId
               return (
                 <div key={t.id} role="tab" aria-selected={on} tabIndex={0}
-                  className={`tab ${on ? 'on' : ''} ${t.kind === 'term' && t.exited ? 'ended' : ''} ${t.id === 'preview' ? 'preview' : ''}`}
+                  className={`tab ${on ? 'on' : ''} ${t.kind === 'term' && t.exited ? 'ended' : ''} ${t.id === 'preview' || (t.kind === 'term' && t.transient) ? 'preview' : ''}`}
+                  onDoubleClick={() => keepTab(t.id)}
                   onClick={() => focusTab(t.id)} onKeyDown={(e) => { if (e.key === 'Enter') focusTab(t.id) }}
                   onAuxClick={(e) => { if (e.button === 1) closeTab(t.id) }} title={title}>
                   {t.kind === 'term' && t.ptyKind === 'shell' ? <span className="glyph">$</span> : lamp ? <i className={`lamp ${lampOf(lamp)}`} /> : null}
@@ -261,7 +284,7 @@ export function App() {
               return (
                 <section key={t.kind === 'transcript' ? `preview:${t.sessionId}` : t.id} className={cls}>
                   {t.kind === 'board' && <Board />}
-                  {t.kind === 'term' && <TerminalPane ptyId={t.ptyId} visible={shown} focused={t.id === activeId && !palette} />}
+                  {t.kind === 'term' && <TerminalPane ptyId={t.ptyId} visible={shown} focused={t.id === activeId && !palette} onUse={() => keepTab(t.id)} />}
                   {t.kind === 'transcript' && <Transcript sessionId={t.sessionId} />}
                   {t.kind === 'plan' && <PlanEditor planId={t.planId} onGone={() => closeTab(t.id)} />}
                 </section>

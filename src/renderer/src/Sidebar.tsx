@@ -10,8 +10,8 @@ export function SessionRow({ s, active, showProject }: { s: SessionInfo; active?
   const lamp = lampOf(s)
   const where = showProject ? `${baseName(s.projectId)} / ${s.branch || 'no branch'}` : s.branch
   return (
-    <button className={`row ${active ? 'on' : ''}`} onClick={() => actions.openSession(s)} onDoubleClick={() => actions.resumeSession(s)}
-      title={`${s.title}\n${LAMP_LABEL[lamp]}${s.live?.detail ? `: ${s.live.detail}` : ''}\nDouble-click to open in a terminal`}>
+    <button className={`row ${active ? 'on' : ''}`} onClick={(e) => (e.altKey ? actions.previewSession(s) : actions.openSession(s))} onDoubleClick={() => actions.resumeSession(s)}
+      title={`${s.title}\n${LAMP_LABEL[lamp]}${s.live?.detail ? `: ${s.live.detail}` : ''}\nClick to open in a terminal, double-click to keep the tab, Option-click to read the conversation`}>
       <i className={`lamp ${lamp}`} aria-label={LAMP_LABEL[lamp]} />
       <span className="row-main">
         <span className="row-title">{s.title}</span>
