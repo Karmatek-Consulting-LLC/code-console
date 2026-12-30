@@ -144,7 +144,7 @@ function TaskDetail({ task }: { task: Task }) {
       <h4 className="detail-sub">Sessions<span className="count">{linked.length}</span></h4>
       {linked.map((s) => (
         <div className="linked" key={s.id}>
-          <SessionRow s={s} />
+          <SessionRow s={s} bare />
           <button className="x" aria-label={`Unlink ${s.title}`} title="Unlink from this task" onClick={() => set({ sessionIds: task.sessionIds.filter((id) => id !== s.id) })}>×</button>
         </div>
       ))}

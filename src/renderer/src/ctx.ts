@@ -21,6 +21,10 @@ export interface Actions {
   openBoard(taskId?: string | null): void
   saveTask(task: Task): void
   removeTask(id: string): void
+  /** Open the confirmation for deleting a session. Nothing is deleted until it is confirmed. */
+  askDeleteSession(s: SessionInfo): void
+  /** Open the confirmation for removing a worktree. */
+  askRemoveWorktree(projectId: string, path: string): void
   toast(message: string): void
 }
 

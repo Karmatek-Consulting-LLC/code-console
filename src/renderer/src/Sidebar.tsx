@@ -5,11 +5,11 @@ import { ago, api, baseName, isRunning, LAMP_LABEL, lampOf, matches, tilde } fro
 
 const PER_PROJECT = 6
 
-export function SessionRow({ s, active, showProject }: { s: SessionInfo; active?: boolean; showProject?: boolean }) {
+export function SessionRow({ s, active, showProject, bare }: { s: SessionInfo; active?: boolean; showProject?: boolean; /** Leave out the delete control. */ bare?: boolean }) {
   const { actions } = useConsole()
   const lamp = lampOf(s)
   const where = showProject ? `${baseName(s.projectId)} / ${s.branch || 'no branch'}` : s.branch
-  return (
+  const row = (
     <button className={`row ${active ? 'on' : ''}`} onClick={(e) => (e.altKey ? actions.previewSession(s) : actions.openSession(s))} onDoubleClick={() => actions.resumeSession(s)}
       title={`${s.title}\n${LAMP_LABEL[lamp]}${s.live?.detail ? `: ${s.live.detail}` : ''}\nClick to open in a terminal, double-click to keep the tab, Option-click to read the conversation`}>
       <i className={`lamp ${lamp}`} aria-label={LAMP_LABEL[lamp]} />
@@ -19,6 +19,13 @@ export function SessionRow({ s, active, showProject }: { s: SessionInfo; active?
       </span>
       <span className="row-age">{ago(s.lastTs)}</span>
     </button>
+  )
+  if (bare) return row
+  return (
+    <div className="row-wrap">
+      {row}
+      <button className="x row-del" title="Delete session" aria-label={`Delete ${s.title}`} onClick={() => actions.askDeleteSession(s)}>×</button>
+    </div>
   )
 }
 
@@ -143,6 +150,7 @@ export function WorktreesList() {
                     <span className="wt-actions">
                       <button className="mini text" disabled={!w.exists} onClick={() => actions.newSession(w.path)}>Claude</button>
                       <button className="mini text" disabled={!w.exists} onClick={() => actions.newShell(w.path)}>Shell</button>
+                      {!w.isMain && <button className="mini text" onClick={() => actions.askRemoveWorktree(p.id, w.path)}>Remove</button>}
                     </span>
                   </div>
                   <div className="wt-facts">

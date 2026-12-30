@@ -56,6 +56,7 @@ export function Transcript({ sessionId }: { sessionId: string }) {
             <option value="">{tasks.length ? `In ${tasks.length} task${tasks.length === 1 ? '' : 's'}. Add to another` : 'Add to a task'}</option>
             {snap.tasks.filter((t) => !t.sessionIds.includes(s.id)).map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
           </select>
+          <button className="link quiet" onClick={() => actions.askDeleteSession(s)}>Delete session</button>
         </div>
       </header>
       <div className="t-body" onScroll={(e) => {

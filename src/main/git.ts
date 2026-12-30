@@ -113,3 +113,37 @@ export async function createWorktree(root: string, name: string): Promise<{ path
     })
   })
 }
+
+function run(cwd: string, args: string[], timeout = 30000): Promise<{ ok: boolean; err: string }> {
+  return new Promise((resolve) => {
+    execFile('git', ['-C', cwd, ...args], { timeout }, (error, _out, stderr) => {
+      resolve({ ok: !error, err: (stderr || error?.message || '').trim().split('\n').pop() || '' })
+    })
+  })
+}
+
+/**
+ * Removes a linked worktree. Without `force`, git refuses if it holds uncommitted
+ * changes. The branch is only deleted when asked, and only if fully merged
+ * (`git branch -d`), so commits are never lost here.
+ */
+export async function removeWorktree(
+  root: string,
+  wt: Pick<Worktree, 'path' | 'branch' | 'isMain'>,
+  opts: { force?: boolean; deleteBranch?: boolean },
+): Promise<{ error?: string; note?: string }> {
+  if (wt.isMain) return { error: 'The main checkout cannot be removed.' }
+  if (exists(wt.path)) {
+    const removed = await run(root, ['worktree', 'remove', ...(opts.force ? ['--force'] : []), wt.path])
+    if (!removed.ok) return { error: removed.err || 'git could not remove the worktree.' }
+  } else {
+    // The folder is already gone; clear git's leftover record of it.
+    await run(root, ['worktree', 'prune'])
+  }
+  if (opts.deleteBranch && wt.branch && wt.branch !== '(detached)') {
+    const deleted = await run(root, ['branch', '-d', wt.branch])
+    if (!deleted.ok) return { note: `Worktree removed. Branch ${wt.branch} was kept because it has commits that are not merged.` }
+    return { note: `Worktree and branch ${wt.branch} removed.` }
+  }
+  return { note: 'Worktree removed.' }
+}

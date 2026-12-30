@@ -29,8 +29,9 @@ export async function buildSnapshot(freshGit = false): Promise<Snapshot> {
     if (known) {
       known.live = info
       if (info.name && known.title === 'Untitled session') known.title = info.name
-    } else if (cwd) {
-      // Running, but nothing written to its transcript yet.
+    } else if (cwd && info.pid) {
+      // Running, but nothing written to its transcript yet. (A finished job with no
+      // transcript is one whose conversation was deleted; it has nothing to show.)
       sessions.push({
         id: sessionId, file: '', cwd, lastCwd: cwd, branch: '', title: info.name || 'New session',
         lastPrompt: '', firstTs: startedAt, lastTs: info.updatedAt || startedAt, turns: 0, model: '',

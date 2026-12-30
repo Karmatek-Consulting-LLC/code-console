@@ -111,6 +111,20 @@ export interface PtyInfo {
   kind: 'claude' | 'shell'
 }
 
+export interface RemoveOptions {
+  /** Discard uncommitted changes in the worktree. */
+  force?: boolean
+  /** Delete the worktree's branch too, if it is fully merged. */
+  deleteBranch?: boolean
+}
+
+export interface DeleteSessionOptions extends RemoveOptions {
+  removeWorktree?: boolean
+}
+
+/** `error` means nothing was changed; `note` is something worth telling the person after success. */
+export interface ActionResult { error?: string; note?: string }
+
 export interface ConsoleApi {
   getState(): Promise<Snapshot>
   onState(cb: (s: Snapshot) => void): () => void
@@ -128,6 +142,8 @@ export interface ConsoleApi {
   savePlan(plan: { id?: string; title: string; body: string }): Promise<Plan>
   removePlan(id: string): Promise<void>
   createWorktree(projectId: string, name: string): Promise<{ path: string } | { error: string }>
+  deleteSession(id: string, opts: DeleteSessionOptions): Promise<ActionResult>
+  removeWorktree(projectId: string, path: string, opts: RemoveOptions): Promise<ActionResult>
   reveal(path: string): void
   onMenu(cb: (action: string) => void): () => void
 }

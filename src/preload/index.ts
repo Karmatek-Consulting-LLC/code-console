@@ -24,6 +24,8 @@ const api: ConsoleApi = {
   savePlan: (plan) => ipcRenderer.invoke('plan:save', plan),
   removePlan: (id) => ipcRenderer.invoke('plan:remove', id),
   createWorktree: (projectId, name) => ipcRenderer.invoke('worktree:create', projectId, name),
+  deleteSession: (id, opts) => ipcRenderer.invoke('session:delete', id, opts),
+  removeWorktree: (projectId, p, opts) => ipcRenderer.invoke('worktree:remove', projectId, p, opts),
   reveal: (p) => ipcRenderer.send('reveal', p),
   onMenu: (cb) => on('menu', cb),
 }

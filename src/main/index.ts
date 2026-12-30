@@ -2,12 +2,14 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { Snapshot, SpawnOptions, Task } from '../shared/types.ts'
-import { createWorktree } from './git.ts'
+import { execFile } from 'node:child_process'
+import type { ActionResult, DeleteSessionOptions, RemoveOptions, Snapshot, SpawnOptions, Task } from '../shared/types.ts'
+import { createWorktree, removeWorktree } from './git.ts'
+import { readLive } from './live.ts'
 import { JOBS_DIR, PROJECTS_DIR, SESSIONS_DIR, PLANS_DIR, CLAUDE_PLANS_DIR, HOME } from './paths.ts'
-import { killAll, killPty, ptyCount, replayPty, resizePty, spawnPty, writePty } from './pty.ts'
+import { cleanEnv, killAll, killPty, ptyCount, ptyCwds, replayPty, resizePty, shq, spawnPty, writePty } from './pty.ts'
 import { buildSnapshot } from './snapshot.ts'
-import { removePlan, removeTask, savePlan, saveTask } from './store.ts'
+import { readTasks, removePlan, removeTask, savePlan, saveTask } from './store.ts'
 import { readTranscript } from './transcript.ts'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -163,6 +165,67 @@ async function selfCheck(w: BrowserWindow) {
   app.exit(0)
 }
 
+const inside = (dir: string, root: string) => dir === root || dir.startsWith(root + path.sep)
+
+/** Removes a worktree after checking nothing is still working in it. */
+async function removeWorktreeChecked(projectId: string, wtPath: string, opts: RemoveOptions): Promise<ActionResult> {
+  // Only worktrees we listed ourselves, never an arbitrary path from the page.
+  const project = snapshot.projects.find((p) => p.id === projectId && p.isGit)
+  const wt = project?.worktrees.find((w) => w.path === wtPath)
+  if (!project || !wt) return { error: 'That worktree is no longer listed. Refresh and try again.' }
+  if (wt.isMain) return { error: 'The main checkout cannot be removed.' }
+  const running = [...(await readLive()).values()].filter((l) => l.pid && inside(l.cwd, wt.path)).length
+  if (running) return { error: `${running} session${running === 1 ? ' is' : 's are'} still running in this worktree. Stop ${running === 1 ? 'it' : 'them'} first.` }
+  if (ptyCwds().some((cwd) => inside(cwd, wt.path))) return { error: 'Close the terminal tabs that are open in this worktree first.' }
+  return removeWorktree(project.id, wt, { force: Boolean(opts?.force), deleteBranch: Boolean(opts?.deleteBranch) })
+}
+
+/** Asks Claude Code to drop a finished background session from its own list. Best effort. */
+function forgetJob(jobId: string): Promise<void> {
+  return new Promise((resolve) => {
+    if (!/^[A-Za-z0-9_-]+$/.test(jobId)) { resolve(); return }
+    const sh = process.env.SHELL || '/bin/zsh'
+    execFile(sh, ['-l', '-c', `claude rm ${shq(jobId)}`], { timeout: 20000, env: cleanEnv(process.env), cwd: HOME }, () => resolve())
+  })
+}
+
+async function deleteSession(id: string, opts: DeleteSessionOptions): Promise<ActionResult> {
+  const s = snapshot.sessions.find((x) => x.id === id)
+  if (!s) return { error: 'That session is no longer listed.' }
+  const live = (await readLive()).get(id)
+  if (live?.pid) return { error: 'This session is still running. Stop it, or close its terminal, before deleting it.' }
+
+  const project = snapshot.projects.find((p) => p.id === s.projectId)
+  const wt = project?.worktrees.find((w) => w.path === s.worktreePath && !w.isMain)
+  let note = ''
+  // `claude rm` also removes the job's worktree when it judges that safe, so it only
+  // runs when the worktree is going anyway or there is none to lose.
+  if (live?.jobId && (opts?.removeWorktree || !wt)) await forgetJob(live.jobId)
+  if (opts?.removeWorktree && wt) {
+    const removed = await removeWorktreeChecked(s.projectId, wt.path, opts)
+    // Stop here so a failed cleanup does not leave a worktree with no session pointing at it.
+    if (removed.error) return { error: `The session was not deleted, because its worktree could not be removed: ${removed.error}` }
+    note = removed.note || ''
+  }
+
+  if (s.file) {
+    const file = path.resolve(s.file)
+    if (!file.startsWith(PROJECTS_DIR + path.sep) || !file.endsWith('.jsonl')) return { error: 'Unexpected transcript location; nothing was deleted.' }
+    try {
+      if (fs.existsSync(file)) await shell.trashItem(file)
+      // Subagent transcripts and tool output for the session sit in a folder beside it.
+      const sidecar = file.slice(0, -'.jsonl'.length)
+      if (fs.existsSync(sidecar)) await shell.trashItem(sidecar)
+    } catch (e: any) {
+      return { error: `Could not move the conversation to the Trash: ${e?.message || e}` }
+    }
+  }
+  for (const task of await readTasks()) {
+    if (task.sessionIds.includes(id)) await saveTask({ ...task, sessionIds: task.sessionIds.filter((x) => x !== id) })
+  }
+  return { note: note ? `Session moved to the Trash. ${note}` : 'Session moved to the Trash.' }
+}
+
 function ipc() {
   ipcMain.handle('state:get', () => snapshot)
   ipcMain.handle('state:refresh', () => rebuild(true))
@@ -194,6 +257,16 @@ function ipc() {
     const project = snapshot.projects.find((p) => p.id === projectId && p.isGit)
     if (!project) return { error: 'That project is not a git repository.' }
     const result = await createWorktree(project.id, String(name))
+    await rebuild(true)
+    return result
+  })
+  ipcMain.handle('worktree:remove', async (_e, projectId: string, wtPath: string, opts: RemoveOptions) => {
+    const result = await removeWorktreeChecked(String(projectId), String(wtPath), opts)
+    await rebuild(true)
+    return result
+  })
+  ipcMain.handle('session:delete', async (_e, id: string, opts: DeleteSessionOptions) => {
+    const result = await deleteSession(String(id), opts)
     await rebuild(true)
     return result
   })

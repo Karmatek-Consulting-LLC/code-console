@@ -250,6 +250,23 @@ textarea { background: var(--harbor); border: 1px solid var(--rail); border-radi
 .plan-preview { overflow-y: auto; padding: 18px 24px 40px; user-select: text; cursor: auto; }
 .plan-foot { display: flex; gap: 8px; padding: 8px 16px; border-top: 1px solid var(--rail); }
 
+/* Deleting */
+.row-wrap { position: relative; }
+.row-del { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: none; background: var(--hull); }
+.row-wrap:hover .row-del, .row-wrap:focus-within .row-del { display: block; }
+.row-wrap:hover .row-age, .row-wrap:focus-within .row-age { visibility: hidden; }
+.row-del:hover { color: var(--coral); }
+.confirm { width: min(520px, 90vw); background: var(--deck); border: 1px solid var(--slate); border-radius: 12px; box-shadow: 0 24px 60px rgb(0 0 0 / 0.5); padding: 20px 22px; display: flex; flex-direction: column; gap: 12px; }
+.confirm h2 { font-size: 16px; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+.confirm p { color: var(--slate); max-width: 60ch; }
+.confirm p.warn { color: var(--amber); }
+.confirm p.err { color: var(--coral); }
+.confirm .ref { color: var(--fog); overflow-wrap: anywhere; }
+.confirm .check { color: var(--fog); align-items: flex-start; gap: 8px; }
+.confirm .check input { margin-top: 3px; }
+.confirm .check.sub { margin-left: 22px; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+
 /* Palette and toast */
 .scrim { position: fixed; inset: 0; background: rgb(10 13 20 / 0.55); display: flex; justify-content: center; align-items: flex-start; padding-top: 14vh; z-index: 10; }
 .palette { width: min(640px, 90vw); background: var(--deck); border: 1px solid var(--slate); border-radius: 12px; box-shadow: 0 24px 60px rgb(0 0 0 / 0.5); overflow: hidden; }

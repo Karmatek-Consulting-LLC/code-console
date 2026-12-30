@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { SessionInfo, Snapshot, SpawnOptions, Task } from '../../shared/types.ts'
 import { Board } from './Board.tsx'
+import { ConfirmDialog, type Ask } from './ConfirmDialog.tsx'
 import { ConsoleCtx, type Actions, type Tab } from './ctx.ts'
 import { Palette } from './Palette.tsx'
 import { PlanEditor } from './PlanEditor.tsx'
@@ -27,6 +28,7 @@ export function App() {
   const [palette, setPalette] = useState(false)
   const [toast, setToast] = useState('')
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+  const [ask, setAsk] = useState<Ask | null>(null)
 
   // Handlers registered once read the latest state through this ref.
   const live = useRef({ snap, tabs, activeId, splitId })
@@ -168,6 +170,8 @@ export function App() {
       setSelectedTaskId((cur) => (cur === id ? null : cur))
       void api.removeTask(id)
     },
+    askDeleteSession(s) { setAsk({ kind: 'session', sessionId: s.id }) },
+    askRemoveWorktree(projectId, path) { setAsk({ kind: 'worktree', projectId, path }) },
     toast: say,
   }), [focusTab, startTerm, launch, keepTab, say])
 
@@ -284,7 +288,7 @@ export function App() {
               return (
                 <section key={t.kind === 'transcript' ? `preview:${t.sessionId}` : t.id} className={cls}>
                   {t.kind === 'board' && <Board />}
-                  {t.kind === 'term' && <TerminalPane ptyId={t.ptyId} visible={shown} focused={t.id === activeId && !palette} onUse={() => keepTab(t.id)} />}
+                  {t.kind === 'term' && <TerminalPane ptyId={t.ptyId} visible={shown} focused={t.id === activeId && !palette && !ask} onUse={() => keepTab(t.id)} />}
                   {t.kind === 'transcript' && <Transcript sessionId={t.sessionId} />}
                   {t.kind === 'plan' && <PlanEditor planId={t.planId} onGone={() => closeTab(t.id)} />}
                 </section>
@@ -294,6 +298,14 @@ export function App() {
         </main>
 
         {palette && <Palette cwd={currentCwd()} onClose={() => setPalette(false)} />}
+        {ask && (
+          <ConfirmDialog ask={ask} onClose={() => setAsk(null)}
+            closeSessionTabs={(sessionId) => {
+              const mine = live.current.tabs.filter((t) => (t.kind === 'term' || t.kind === 'transcript') && t.sessionId === sessionId)
+              for (const t of mine) closeTab(t.id)
+              return mine.some((t) => t.kind === 'term' && !t.exited)
+            }} />
+        )}
         {toast && <div className="toast" role="status">{toast}</div>}
       </div>
     </ConsoleCtx.Provider>

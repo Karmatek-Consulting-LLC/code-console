@@ -28,6 +28,12 @@ Requires Node 22.18+ (the scripts run TypeScript directly), pnpm, git, and the
 - **Worktrees.** Each repository's worktrees with branch, uncommitted count,
   commits to push or pull, and the sessions that ran there. Start Claude or a
   shell in any of them, or create a new worktree and start a session in it.
+- **Cleaning up.** Hover a session and press × (or use "Delete session" in
+  its conversation) to move it to the Trash, optionally removing its worktree
+  in the same step. "Remove" on a worktree deletes just the worktree. Both ask
+  first and say what is lost: uncommitted changes need an explicit choice to
+  discard, a branch is deleted only if fully merged, the main checkout is never
+  removed, and nothing is removed while a session is still running there.
 - **Tasks.** A four-column board. A task has notes, a project, an optional plan,
   and linked sessions. "Start Claude session" opens a session with the task as
   its first prompt and links it automatically.
@@ -49,7 +55,9 @@ Requires Node 22.18+ (the scripts run TypeScript directly), pnpm, git, and the
 
 ## How it works
 
-Code Console only reads Claude Code's files; it never writes to `~/.claude`.
+Code Console reads Claude Code's files and changes them in one case only:
+deleting a session moves its transcript to the Trash (and, for a finished
+background session, runs `claude rm` so Claude Code forgets it too).
 
 | Source | Used for |
 | --- | --- |

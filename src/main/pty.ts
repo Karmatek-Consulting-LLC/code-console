@@ -69,4 +69,5 @@ export const killPty = (id: string) => { try { ptys.get(id)?.proc.kill() } catch
 export const replayPty = (id: string) => ptys.get(id)?.tail ?? ''
 export const killAll = () => { for (const id of ptys.keys()) killPty(id) }
 export const ptyCount = () => ptys.size
+export const ptyCwds = () => [...ptys.values()].map((e) => e.info.cwd)
 export const homeDir = () => os.homedir()
