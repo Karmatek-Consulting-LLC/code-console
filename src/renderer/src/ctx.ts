@@ -1,0 +1,32 @@
+import { createContext, useContext } from 'react'
+import type { SessionInfo, Snapshot, Task } from '../../shared/types.ts'
+
+export type Tab =
+  | { id: 'board'; kind: 'board' }
+  | { id: string; kind: 'term'; ptyId: string; ptyKind: 'claude' | 'shell'; title: string; cwd: string; sessionId?: string; exited?: boolean }
+  | { id: 'preview'; kind: 'transcript'; sessionId: string }
+  | { id: string; kind: 'plan'; planId: string }
+
+export interface Actions {
+  /** Show a session: its terminal if one is open here, otherwise its conversation. */
+  openSession(s: SessionInfo): void
+  /** Continue a session in a terminal. */
+  resumeSession(s: SessionInfo): void
+  newSession(cwd: string, opts?: { prompt?: string; name?: string; taskId?: string }): void
+  newShell(cwd: string): void
+  openPlan(planId: string): void
+  newPlan(title?: string, body?: string): Promise<string | null>
+  openBoard(taskId?: string | null): void
+  saveTask(task: Task): void
+  removeTask(id: string): void
+  toast(message: string): void
+}
+
+export interface Console {
+  snap: Snapshot
+  actions: Actions
+  selectedTaskId: string | null
+}
+
+export const ConsoleCtx = createContext<Console>(null!)
+export const useConsole = () => useContext(ConsoleCtx)

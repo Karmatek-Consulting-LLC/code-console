@@ -1,0 +1,76 @@
+# Code Console
+
+A desktop terminal built for running Claude Code. One window shows every Claude
+session on this machine, the worktree and branch each one belongs to, and a
+task board and plans to organize the work around them.
+
+## Run it
+
+```sh
+pnpm install
+pnpm build && pnpm start     # or `pnpm dev` for hot reload
+```
+
+Requires Node 22.18+ (the scripts run TypeScript directly), pnpm, git, and the
+`claude` CLI on your login shell's PATH. Built and tested on macOS.
+
+## What it does
+
+- **Sessions.** Every transcript under `~/.claude/projects`, grouped by
+  repository, with title, branch and last activity. A lamp shows live state:
+  teal while working, amber when a session needs you, and those are pinned to
+  the top. Click a session to read the conversation; double-click (or "Resume in
+  terminal") to continue it in a real terminal. Background sessions are attached
+  to rather than duplicated.
+- **Worktrees.** Each repository's worktrees with branch, uncommitted count,
+  commits to push or pull, and the sessions that ran there. Start Claude or a
+  shell in any of them, or create a new worktree and start a session in it.
+- **Tasks.** A four-column board. A task has notes, a project, an optional plan,
+  and linked sessions. "Start Claude session" opens a session with the task as
+  its first prompt and links it automatically.
+- **Plans.** Markdown files in `~/.code-console/plans` with a live preview.
+  Hand one to a new session, or turn it into a task. Plans written by Claude
+  Code's plan mode (`~/.claude/plans`) are listed read-only.
+- **Terminal.** Tabs, a two-pane split, 20,000 lines of scrollback, and
+  Shift+Enter for a newline in Claude's prompt.
+
+| Shortcut | Action |
+| --- | --- |
+| ⌘K | Search sessions, projects and plans, or run a command |
+| ⌘T / ⇧⌘T | New Claude session / new shell, in the directory of the current tab |
+| ⌘D | Split or unsplit the pane |
+| ⌘W | Close tab |
+| ⇧⌘] / ⇧⌘[ | Next / previous tab |
+| ⌘B | Task board |
+| ⌘R | Refresh sessions and git status |
+
+## How it works
+
+Code Console only reads Claude Code's files; it never writes to `~/.claude`.
+
+| Source | Used for |
+| --- | --- |
+| `~/.claude/projects/*/*.jsonl` | Session history: title, prompts, directory, branch |
+| `~/.claude/sessions/*.json` | Which sessions have a running process, and their status |
+| `~/.claude/jobs/*/state.json` | Background sessions and what they are waiting on |
+| `git worktree list`, `git status` | Worktrees, branches and change counts |
+
+Its own data lives in `~/.code-console`: `tasks.json`, `plans/*.md`, and
+`index-cache.json` (safe to delete; it is rebuilt). Transcripts are indexed
+incrementally, so only new bytes are read as sessions grow.
+
+These file formats are internal to Claude Code and can change between
+versions. The readers are in `src/main/indexer.ts` and `src/main/live.ts`.
+
+## Layout
+
+```
+src/main       Electron main process: indexer, live sessions, git, terminals, storage
+src/preload    The narrow API exposed to the page
+src/renderer   React UI
+src/shared     Types shared by all three
+scripts        Unit tests and a smoke test against your real ~/.claude
+```
+
+`pnpm test` runs the unit tests, `pnpm smoke` prints counts from your real
+session history, and `pnpm typecheck` checks types.

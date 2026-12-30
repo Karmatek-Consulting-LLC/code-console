@@ -1,0 +1,133 @@
+// Types shared by the main process, preload and renderer.
+
+/** What a session is doing right now, normalised from Claude Code's own status strings. */
+export type Lamp = 'working' | 'waiting' | 'idle' | 'done' | 'failed' | 'off'
+
+export interface LiveInfo {
+  pid?: number
+  /** Raw status string as Claude Code wrote it. */
+  status: string
+  lamp: Lamp
+  kind: string
+  background: boolean
+  jobId?: string
+  name?: string
+  detail?: string
+  updatedAt: number
+}
+
+export interface SessionInfo {
+  id: string
+  /** Transcript path; empty for a live session that has not written one yet. */
+  file: string
+  /** Directory the session started in. */
+  cwd: string
+  /** Directory the session was last working in (differs after it enters a worktree). */
+  lastCwd: string
+  branch: string
+  title: string
+  lastPrompt: string
+  firstTs: number
+  lastTs: number
+  turns: number
+  model: string
+  size: number
+  projectId: string
+  worktreePath: string
+  live?: LiveInfo
+}
+
+export interface Worktree {
+  path: string
+  branch: string
+  head: string
+  isMain: boolean
+  dirty: number
+  ahead: number
+  behind: number
+  exists: boolean
+}
+
+export interface Project {
+  /** Repository root (or plain directory when it is not a git repo). */
+  id: string
+  name: string
+  isGit: boolean
+  exists: boolean
+  worktrees: Worktree[]
+}
+
+export type TaskStatus = 'backlog' | 'active' | 'review' | 'done'
+
+export interface Task {
+  id: string
+  title: string
+  notes: string
+  status: TaskStatus
+  projectId: string
+  planId: string
+  sessionIds: string[]
+  createdAt: number
+  updatedAt: number
+}
+
+export interface Plan {
+  /** File name inside the plans folder. */
+  id: string
+  title: string
+  body: string
+  path: string
+  updatedAt: number
+  /** 'console' plans are editable here; 'claude' plans were written by Claude Code's plan mode. */
+  source: 'console' | 'claude'
+}
+
+export interface Snapshot {
+  sessions: SessionInfo[]
+  projects: Project[]
+  tasks: Task[]
+  plans: Plan[]
+  indexing: boolean
+  home: string
+}
+
+export interface TranscriptItem {
+  role: 'user' | 'assistant'
+  ts: number
+  text: string
+  tools: { name: string; summary: string }[]
+}
+
+export interface SpawnOptions {
+  kind: 'claude' | 'shell'
+  cwd: string
+  /** Arguments passed to `claude` (ignored for shells). */
+  args?: string[]
+}
+
+export interface PtyInfo {
+  id: string
+  cwd: string
+  kind: 'claude' | 'shell'
+}
+
+export interface ConsoleApi {
+  getState(): Promise<Snapshot>
+  onState(cb: (s: Snapshot) => void): () => void
+  refresh(): Promise<void>
+  readTranscript(file: string): Promise<TranscriptItem[]>
+  spawn(opts: SpawnOptions): Promise<PtyInfo | { error: string }>
+  write(id: string, data: string): void
+  resize(id: string, cols: number, rows: number): void
+  kill(id: string): void
+  replay(id: string): Promise<string>
+  onPtyData(cb: (id: string, data: string) => void): () => void
+  onPtyExit(cb: (id: string, code: number) => void): () => void
+  saveTask(task: Task): Promise<void>
+  removeTask(id: string): Promise<void>
+  savePlan(plan: { id?: string; title: string; body: string }): Promise<Plan>
+  removePlan(id: string): Promise<void>
+  createWorktree(projectId: string, name: string): Promise<{ path: string } | { error: string }>
+  reveal(path: string): void
+  onMenu(cb: (action: string) => void): () => void
+}
