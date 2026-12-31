@@ -60,5 +60,6 @@
       "target": "dir",
       "hardenedRuntime": false
     }
-  }
+  },
+  "license": "MIT"
 }

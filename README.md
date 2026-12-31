@@ -169,3 +169,7 @@ scripts        Unit tests and a smoke test against your real ~/.claude
 
 `pnpm test` runs the unit tests, `pnpm smoke` prints counts from your real
 session history, and `pnpm typecheck` checks types.
+
+## License
+
+[MIT](LICENSE)
