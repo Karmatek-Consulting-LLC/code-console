@@ -347,6 +347,8 @@ function ipc() {
 }
 
 app.setName('Code Console')
+// Development runs keep their own window settings, so they never disturb the installed app's.
+if (!app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), 'Code Console Dev'))
 void app.whenReady().then(() => {
   ipc()
   menu()

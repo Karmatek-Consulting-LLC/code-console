@@ -42,8 +42,12 @@ export function TerminalPane({ ptyId, visible, focused, onUse }: { ptyId: string
 
     // Shift+Enter inserts a newline in Claude's prompt instead of sending it.
     t.attachCustomKeyEventHandler((e) => {
-      if (e.type === 'keydown' && e.key === 'Enter' && e.shiftKey) { api.write(ptyId, '\x1b\r'); return false }
-      return true
+      if (e.key !== 'Enter' || !e.shiftKey) return true
+      // One key arrives as keydown, keypress and keyup. All three must be swallowed, or the
+      // terminal sends its own plain Enter after ours and the message is submitted.
+      if (e.type === 'keydown') api.write(ptyId, '\x1b\r')
+      e.preventDefault()
+      return false
     })
     t.onData((d) => api.write(ptyId, d))
     // Keystrokes and pastes mean the tab is in use (onData alone also fires for the terminal's automatic replies).
