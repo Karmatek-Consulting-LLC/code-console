@@ -59,6 +59,11 @@ ul { list-style: none; }
 .side-toggle i { width: 15px; height: 12px; border: 1.5px solid var(--slate); border-radius: 3px; box-shadow: inset 4px 0 0 transparent; }
 .side-toggle[aria-pressed='true'] i { box-shadow: inset 4px 0 0 var(--slate); }
 .scope { -webkit-app-region: no-drag; max-width: 180px; background: var(--harbor); }
+.tasks-open { -webkit-app-region: no-drag; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--rail); color: var(--slate); }
+.tasks-open:hover { color: var(--fog); border-color: var(--slate); }
+.tasks-open.on { color: var(--fog); background: var(--hull); }
+.pane.nothing { display: grid; place-content: center; justify-items: center; gap: 14px; color: var(--slate); text-align: center; }
+.nothing-actions { display: flex; gap: 10px; }
 .search {
   -webkit-app-region: no-drag; flex: 0 1 460px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center;
   height: 28px; padding: 0 8px 0 12px; border-radius: 7px; background: var(--harbor); border: 1px solid var(--rail); color: var(--slate);

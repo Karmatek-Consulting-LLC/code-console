@@ -7,13 +7,15 @@ import type { Tab } from './ctx.ts'
 
 export interface Workspace {
   tabs: Tab[]
-  /** The tab in front (the left pane when split). */
+  /** The tab in front (the left pane when split), or '' when nothing is open. */
   activeId: string
   /** The tab in the right pane, when split. */
   splitId: string | null
 }
 
-export const initialWorkspace: Workspace = { tabs: [{ id: 'board', kind: 'board' }], activeId: 'board', splitId: null }
+export const BOARD: Tab = { id: 'board', kind: 'board' }
+export const emptyWorkspace: Workspace = { tabs: [], activeId: '', splitId: null }
+export const initialWorkspace: Workspace = { tabs: [BOARD], activeId: 'board', splitId: null }
 
 export function focus(ws: Workspace, id: string): Workspace {
   if (id === ws.activeId || !ws.tabs.some((t) => t.id === id)) return ws
@@ -29,13 +31,13 @@ export function open(ws: Workspace, tab: Tab): Workspace {
 
 export function close(ws: Workspace, id: string): Workspace {
   const i = ws.tabs.findIndex((t) => t.id === id)
-  if (id === 'board' || i < 0) return ws
+  if (i < 0) return ws
   const tabs = ws.tabs.filter((t) => t.id !== id)
   let { activeId, splitId } = ws
   if (splitId === id) splitId = null
   if (activeId === id) {
     if (splitId) { activeId = splitId; splitId = null }
-    else activeId = (tabs[Math.min(i, tabs.length - 1)] ?? tabs[0]).id
+    else activeId = tabs[Math.min(i, tabs.length - 1)]?.id ?? ''
   }
   return { tabs, activeId, splitId }
 }
@@ -45,6 +47,7 @@ export function patch(ws: Workspace, id: string, change: (t: Tab) => Tab): Works
 }
 
 export function step(ws: Workspace, by: number): Workspace {
+  if (ws.tabs.length === 0) return ws
   const i = ws.tabs.findIndex((t) => t.id === ws.activeId)
   return focus(ws, ws.tabs[(i + by + ws.tabs.length) % ws.tabs.length].id)
 }

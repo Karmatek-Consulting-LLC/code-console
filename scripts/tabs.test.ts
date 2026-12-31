@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parseBackgrounded } from '../src/main/bg.ts'
 import type { Tab } from '../src/renderer/src/ctx.ts'
-import { close, focus, initialWorkspace, open, patch, step, toggleSplit } from '../src/renderer/src/tabs.ts'
+import { BOARD, close, focus, initialWorkspace, open, patch, step, toggleSplit } from '../src/renderer/src/tabs.ts'
 
 const term = (id: string, transient = false): Tab => ({ id, kind: 'term', ptyId: id, ptyKind: 'claude', title: id, cwd: '/', startedAt: 0, transient })
 const ids = (ws: { tabs: Tab[] }) => ws.tabs.map((t) => t.id)
@@ -17,17 +17,24 @@ test('opening a session while the previous one exits keeps the new tab', () => {
   assert.equal(ws.activeId, 'b')
 })
 
-test('closing picks a sensible neighbour and never closes the board', () => {
+test('closing picks a sensible neighbour, and the last tab can close too', () => {
   let ws = [term('a'), term('b'), term('c')].reduce(open, initialWorkspace)
   assert.equal(ws.activeId, 'c')
   ws = close(ws, 'c')
   assert.equal(ws.activeId, 'b')
   ws = close(focus(ws, 'a'), 'a')
   assert.equal(ws.activeId, 'b')
-  assert.equal(close(ws, 'board'), ws)
   assert.equal(close(ws, 'missing'), ws)
   ws = close(ws, 'b')
   assert.deepEqual([ids(ws), ws.activeId], [['board'], 'board'])
+  // The task board is an ordinary tab: closing it can leave nothing open.
+  ws = close(ws, 'board')
+  assert.deepEqual([ids(ws), ws.activeId, ws.splitId], [[], '', null])
+  assert.equal(step(ws, 1), ws)
+  assert.equal(toggleSplit(ws), ws)
+  ws = open(open(ws, term('a')), BOARD)
+  assert.deepEqual([ids(ws), ws.activeId], [['a', 'board'], 'board'])
+  assert.deepEqual(ids(close(ws, 'board')), ['a'])
 })
 
 test('split panes swap on focus and collapse on close', () => {

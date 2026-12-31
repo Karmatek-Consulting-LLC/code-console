@@ -7,7 +7,7 @@ import { Palette } from './Palette.tsx'
 import { PlanEditor } from './PlanEditor.tsx'
 import { PlansList, SessionsList, WorktreesList } from './Sidebar.tsx'
 import { TerminalPane } from './Terminal.tsx'
-import { close, focus, initialWorkspace, open, patch, step, toggleSplit, type Workspace } from './tabs.ts'
+import { BOARD, close, emptyWorkspace, focus, initialWorkspace, open, patch, step, toggleSplit, type Workspace } from './tabs.ts'
 import { Transcript } from './Transcript.tsx'
 import { api, baseName, lampOf } from './util.ts'
 
@@ -22,7 +22,8 @@ const VIEWS: { id: View; label: string }[] = [
 
 export function App() {
   const [snap, setSnap] = useState<Snapshot | null>(null)
-  const [ws, setWs] = useState<Workspace>(initialWorkspace)
+  // The task board opens at launch unless it was closed last time.
+  const [ws, setWs] = useState<Workspace>(() => (localStorage.getItem('tasks') === 'closed' ? emptyWorkspace : initialWorkspace))
   const { tabs, activeId, splitId } = ws
   const [view, setView] = useState<View>('sessions')
   const [palette, setPalette] = useState(false)
@@ -37,6 +38,8 @@ export function App() {
   const toggleSidebar = useCallback(() => setSidebar((on) => { localStorage.setItem('sidebar', on ? 'hidden' : 'shown'); return !on }), [])
 
   // Handlers registered once read the latest state through this ref.
+  const boardOpen = tabs.some((t) => t.id === 'board')
+  useEffect(() => { localStorage.setItem('tasks', boardOpen ? 'open' : 'closed') }, [boardOpen])
   const live = useRef({ snap, tabs, activeId, splitId, scope })
   live.current = { snap, tabs, activeId, splitId, scope }
 
@@ -61,7 +64,6 @@ export function App() {
   const clicks = useRef(0)
 
   const closeTab = useCallback((id: string) => {
-    if (id === 'board') return
     // Ending the terminal is harmless if it has already gone, or if the tab is not a terminal.
     api.kill(id)
     temporary.current.delete(id)
@@ -172,7 +174,7 @@ export function App() {
     },
     openBoard(taskId) {
       if (taskId !== undefined) setSelectedTaskId(taskId)
-      focusTab('board')
+      setWs((w) => open(w, BOARD))
     },
     saveTask(task: Task) {
       // Update the screen first; the saved copy arrives with the next snapshot.
@@ -259,6 +261,7 @@ export function App() {
             <option value="">All projects</option>
             {recentProjects(snap).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
+          <button className={`tasks-open ${boardOpen ? 'on' : ''}`} title="Tasks (⌘B)" onClick={() => actions.openBoard()}>Tasks</button>
           <button className="search" onClick={() => setPalette(true)}>
             <span>Search sessions or run a command</span><kbd>⌘K</kbd>
           </button>
@@ -292,9 +295,7 @@ export function App() {
                   onAuxClick={(e) => { if (e.button === 1) closeTab(t.id) }} title={title}>
                   {t.kind === 'term' && t.ptyKind === 'shell' ? <span className="glyph">$</span> : lamp ? <i className={`lamp ${lampOf(lamp)}`} /> : null}
                   <span className="tab-title">{title}</span>
-                  {t.id !== 'board' && (
-                    <button className="x" aria-label={`Close ${title}`} onClick={(e) => { e.stopPropagation(); closeTab(t.id) }}>×</button>
-                  )}
+                  <button className="x" aria-label={`Close ${title}`} onClick={(e) => { e.stopPropagation(); closeTab(t.id) }}>×</button>
                 </div>
               )
             })}
@@ -302,6 +303,15 @@ export function App() {
           </div>
 
           <div className={`panes ${splitId ? 'split' : ''}`}>
+            {tabs.length === 0 && (
+              <section className="pane nothing">
+                <p>Nothing is open. Pick a session from the list, or start here.</p>
+                <div className="nothing-actions">
+                  <button className="btn primary" onClick={() => actions.newSession(currentCwd())}>New Claude session</button>
+                  <button className="btn" onClick={() => actions.openBoard()}>Open tasks</button>
+                </div>
+              </section>
+            )}
             {tabs.map((t) => {
               const shown = t.id === activeId || t.id === splitId
               const cls = `pane ${shown ? '' : 'hidden'} ${t.id === splitId ? 'right' : ''}`

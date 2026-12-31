@@ -111,7 +111,9 @@ edit and rerun `python3 scripts/make-icon.py`, then package again.
   removed, and a worktree is not removed while a session is still running there.
 - **Tasks.** A four-column board. A task has notes, a project, an optional plan,
   and linked sessions. "Start Claude session" opens a session with the task as
-  its first prompt and links it automatically.
+  its first prompt and links it automatically. The board is a tab like any
+  other: close it when it is in the way, and bring it back with ⌘B or the
+  Tasks button in the title bar.
 - **Plans.** Markdown files with a live preview, kept in one folder per
   project under `~/.code-console/plans`. A plan can be moved to another project
   from its editor.
