@@ -8,7 +8,7 @@ import { planTitle } from '../src/main/store.ts'
 import { toItem } from '../src/main/transcript.ts'
 
 const blank = (): IndexedSession => ({
-  id: 's', file: 'f', cwd: '', lastCwd: '', branch: '', aiTitle: '', agentName: '', firstPrompt: '',
+  id: 's', file: 'f', cwd: '', lastCwd: '', branch: '', customTitle: '', aiTitle: '', agentName: '', firstPrompt: '',
   lastPrompt: '', firstTs: 0, lastTs: 0, turns: 0, model: '', size: 0,
 })
 const row = (o: object) => JSON.stringify({ parentUuid: null, ...o })
@@ -97,4 +97,16 @@ test('terminal commands are quoted and the environment is cleaned', () => {
 test('a plan is titled by its first heading', () => {
   assert.equal(planTitle('intro\n# Roll out the console \n## Steps', 'file'), 'Roll out the console')
   assert.equal(planTitle('no heading here', 'file'), 'file')
+})
+
+test('a name given with /rename wins over the generated title', () => {
+  const s = blank()
+  applyLine(s, '{"type":"ai-title","aiTitle":"Generated title"}')
+  applyLine(s, '{"type":"agent-name","agentName":"first-name"}')
+  assert.equal(titleOf(s), 'Generated title')
+  applyLine(s, '{"type":"custom-title","customTitle":"My name","sessionId":"s"}')
+  applyLine(s, '{"type":"ai-title","aiTitle":"A later generated title"}')
+  assert.equal(titleOf(s), 'My name')
+  applyLine(s, '{"type":"custom-title","customTitle":"Renamed again","sessionId":"s"}')
+  assert.equal(titleOf(s), 'Renamed again')
 })

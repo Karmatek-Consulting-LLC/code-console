@@ -19,6 +19,8 @@ export interface IndexedSession {
   cwd: string
   lastCwd: string
   branch: string
+  /** The name given with /rename. It is the user's own choice, so it wins over every other title. */
+  customTitle: string
   aiTitle: string
   agentName: string
   firstPrompt: string
@@ -38,7 +40,7 @@ interface CacheEntry {
   info: IndexedSession
 }
 
-const CACHE_VERSION = 4
+const CACHE_VERSION = 5
 const CACHE_FILE = path.join(DATA_DIR, 'index-cache.json')
 const MAX_LINE = 4 * 1024 * 1024
 
@@ -65,7 +67,7 @@ async function saveCache() {
 
 function blank(id: string, file: string): IndexedSession {
   return {
-    id, file, cwd: '', lastCwd: '', branch: '', aiTitle: '', agentName: '',
+    id, file, cwd: '', lastCwd: '', branch: '', customTitle: '', aiTitle: '', agentName: '',
     firstPrompt: '', lastPrompt: '', firstTs: 0, lastTs: 0, turns: 0, model: '', size: 0,
   }
 }
@@ -119,6 +121,8 @@ export function applyLine(info: IndexedSession, line: string) {
   }
   if (line.startsWith('{"type":"ai-title"')) {
     try { info.aiTitle = JSON.parse(line).aiTitle || info.aiTitle } catch {}
+  } else if (line.startsWith('{"type":"custom-title"')) {
+    try { info.customTitle = String(JSON.parse(line).customTitle || '').trim() || info.customTitle } catch {}
   } else if (line.startsWith('{"type":"agent-name"')) {
     try { info.agentName = JSON.parse(line).agentName || info.agentName } catch {}
   } else if (line.startsWith('{"type":"last-prompt"')) {
@@ -188,9 +192,9 @@ export async function indexSessions(): Promise<IndexedSession[]> {
   await Promise.all(Array.from({ length: 6 }, worker))
   if (dirty) saveCache().catch(() => {})
 
-  return [...cache.values()].map((e) => e.info).filter((s) => s.turns > 0 || s.aiTitle)
+  return [...cache.values()].map((e) => e.info).filter((s) => s.turns > 0 || s.aiTitle || s.customTitle)
 }
 
 export function titleOf(s: IndexedSession): string {
-  return s.aiTitle || s.agentName || s.firstPrompt || 'Untitled session'
+  return s.customTitle || s.aiTitle || s.agentName || s.firstPrompt || 'Untitled session'
 }
