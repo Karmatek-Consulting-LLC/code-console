@@ -14,6 +14,20 @@ pnpm build && pnpm start     # or `pnpm dev` for hot reload
 Requires Node 22.18+ (the scripts run TypeScript directly), pnpm, git, and the
 `claude` CLI on your login shell's PATH. Built and tested on macOS.
 
+## Install it as an app
+
+```sh
+pnpm package
+ditto "dist/mac-arm64/Code Console.app" "/Applications/Code Console.app"
+```
+
+`pnpm package` builds an Apple Silicon `Code Console.app` in `dist/`. It is
+signed ad hoc for use on this machine, not notarized for distribution. Quit the
+running app before copying a new build over it; Claude sessions keep running.
+
+The icon is `build/icon.png` (1024x1024). Replace that file to change it, or
+edit and rerun `python3 scripts/make-icon.py`, then package again.
+
 ## What it does
 
 - **Sessions.** Every transcript under `~/.claude/projects`, grouped by

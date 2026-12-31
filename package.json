@@ -12,27 +12,53 @@
     "typecheck": "tsc --noEmit",
     "smoke": "node scripts/smoke.ts",
     "test": "node --test scripts/*.test.ts",
-    "postinstall": "node scripts/postinstall.mjs"
+    "postinstall": "node scripts/postinstall.mjs",
+    "package": "electron-vite build && electron-builder --mac --dir"
   },
   "dependencies": {
-    "@fontsource-variable/recursive": "^6.0.1",
-    "@fontsource/jetbrains-mono": "^6.0.1",
-    "@xterm/addon-fit": "^0.11.0",
-    "@xterm/xterm": "^6.0.0",
-    "dompurify": "^3.5.2",
-    "marked": "^18.4.5",
-    "node-pty": "^1.1.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "node-pty": "^1.1.0"
   },
   "devDependencies": {
+    "@fontsource-variable/recursive": "^6.0.1",
+    "@fontsource/jetbrains-mono": "^6.0.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "dompurify": "^3.5.2",
     "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "marked": "^18.4.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
+  },
+  "author": "Code Console",
+  "build": {
+    "appId": "dev.code-console.app",
+    "productName": "Code Console",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "out/**",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "**/node_modules/node-pty/**"
+    ],
+    "npmRebuild": false,
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "icon": "build/icon.png",
+      "identity": "-",
+      "target": "dir",
+      "hardenedRuntime": false
+    }
   }
 }
