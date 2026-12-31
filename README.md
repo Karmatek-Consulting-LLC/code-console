@@ -26,7 +26,8 @@ The screenshots use sample projects, not real work.
 
 Every Claude session, grouped by repository. A lamp shows live state: teal
 while working, amber when a session is waiting on you, and those are pinned to
-the top. Click a session to attach to it in a terminal; Option-click to read
+the top. Click a session to attach to it in a terminal, ⌘-click to give it its own
+tab, Option-click to read
 the conversation without starting anything.
 
 Sessions run as Claude Code background sessions, so they outlive the app.
@@ -87,8 +88,9 @@ edit and rerun `python3 scripts/make-icon.py`, then package again.
   repository, with title, branch and last activity. A lamp shows live state:
   teal while working, amber when a session needs you, and those are pinned to
   the top. Click a session to open it in a terminal. That tab is temporary
-  (italic title) and is replaced by the next session you click; typing in it or
-  double-clicking keeps it. Option-click reads the conversation without
+  (italic title) and is replaced by the next session you click; typing in it
+  keeps it. ⌘-click a session (or middle-click) to open it in a tab of its
+  own, like a link in a browser. Option-click reads the conversation without
   starting anything.
 - **Sessions outlive the app.** Claude sessions run as Claude Code background
   sessions, and a tab is only attached to one. Closing a tab or quitting the

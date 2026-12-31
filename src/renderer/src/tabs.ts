@@ -59,3 +59,15 @@ export function toggleSplit(ws: Workspace): Workspace {
   const other = ws.tabs[i - 1] ?? ws.tabs[i + 1]
   return other ? { ...ws, splitId: ws.activeId, activeId: other.id } : ws
 }
+
+export type ClickIntent = 'open' | 'keep' | 'preview'
+
+/**
+ * What a click on a session means. A plain click opens it in the temporary tab, which
+ * the next click replaces. Cmd-click (Ctrl-click elsewhere) opens it in a tab of its
+ * own, like a link in a browser. Option-click reads the conversation without starting it.
+ */
+export function clickIntent(e: { metaKey: boolean; ctrlKey: boolean; altKey: boolean }): ClickIntent {
+  if (e.metaKey || e.ctrlKey) return 'keep'
+  return e.altKey ? 'preview' : 'open'
+}

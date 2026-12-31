@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { Project, SessionInfo } from '../../shared/types.ts'
 import { useConsole } from './ctx.ts'
+import { clickIntent, type ClickIntent } from './tabs.ts'
 import { ago, api, baseName, isRunning, LAMP_LABEL, lampOf, matches, tilde } from './util.ts'
 
 const PER_PROJECT = 6
@@ -8,10 +9,13 @@ const PER_PROJECT = 6
 export function SessionRow({ s, active, showProject, bare }: { s: SessionInfo; active?: boolean; showProject?: boolean; /** Leave out the delete control. */ bare?: boolean }) {
   const { actions } = useConsole()
   const lamp = lampOf(s)
+  const act = (intent: ClickIntent) => (intent === 'preview' ? actions.previewSession(s) : intent === 'keep' ? actions.resumeSession(s) : actions.openSession(s))
   const where = showProject ? `${baseName(s.projectId)} / ${s.branch || 'no branch'}` : s.branch
   const row = (
-    <button className={`row ${active ? 'on' : ''}`} onClick={(e) => (e.altKey ? actions.previewSession(s) : actions.openSession(s))} onDoubleClick={() => actions.resumeSession(s)}
-      title={`${s.title}\n${LAMP_LABEL[lamp]}${s.live?.detail ? `: ${s.live.detail}` : ''}\nClick to open in a terminal, double-click to keep the tab, Option-click to read the conversation`}>
+    <button className={`row ${active ? 'on' : ''}`} onClick={(e) => act(clickIntent(e))}
+      // Middle-click opens a new tab too, as it does on a link.
+      onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); act('keep') } }}
+      title={`${s.title}\n${LAMP_LABEL[lamp]}${s.live?.detail ? `: ${s.live.detail}` : ''}\nClick to open in a terminal, ⌘-click to open in its own tab, Option-click to read the conversation`}>
       <i className={`lamp ${lamp}`} aria-label={LAMP_LABEL[lamp]} />
       <span className="row-main">
         <span className="row-title">{s.title}</span>

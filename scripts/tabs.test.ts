@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parseBackgrounded } from '../src/main/bg.ts'
 import type { Tab } from '../src/renderer/src/ctx.ts'
-import { BOARD, close, focus, initialWorkspace, open, patch, step, toggleSplit } from '../src/renderer/src/tabs.ts'
+import { BOARD, clickIntent, close, focus, initialWorkspace, open, patch, step, toggleSplit } from '../src/renderer/src/tabs.ts'
 
 const term = (id: string, transient = false): Tab => ({ id, kind: 'term', ptyId: id, ptyKind: 'claude', title: id, cwd: '/', startedAt: 0, transient })
 const ids = (ws: { tabs: Tab[] }) => ws.tabs.map((t) => t.id)
@@ -62,4 +62,13 @@ test('the id is read from what claude --bg prints', () => {
   assert.deepEqual(parseBackgrounded('note: woke session b9d4fd3e with its saved options (-n, --model).\n\x1b[1mbackgrounded\x1b[0m · b9d4fd3e · x'), { jobId: 'b9d4fd3e', copy: false })
   assert.deepEqual(parseBackgrounded('note: session b9d4fd3e is already running in the background, so this started a copy as 667f0dc9.\nbackgrounded · 667f0dc9 (idle)'), { jobId: '667f0dc9', copy: true })
   assert.equal(parseBackgrounded('error: No conversation found with session ID x'), null)
+})
+
+test('a click on a session: plain replaces, Cmd keeps its own tab, Option previews', () => {
+  const key = (k: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean }>) => ({ metaKey: false, ctrlKey: false, altKey: false, ...k })
+  assert.equal(clickIntent(key({})), 'open')
+  assert.equal(clickIntent(key({ metaKey: true })), 'keep')
+  assert.equal(clickIntent(key({ ctrlKey: true })), 'keep')
+  assert.equal(clickIntent(key({ altKey: true })), 'preview')
+  assert.equal(clickIntent(key({ metaKey: true, altKey: true })), 'keep')
 })
