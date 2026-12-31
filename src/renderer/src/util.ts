@@ -1,6 +1,6 @@
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
-import type { ConsoleApi, Lamp, SessionInfo } from '../../shared/types.ts'
+import type { ConsoleApi, Lamp, SessionInfo, TokenUse } from '../../shared/types.ts'
 
 declare global {
   interface Window { cc: ConsoleApi }
@@ -44,4 +44,24 @@ export function matches(s: SessionInfo, q: string): boolean {
   if (!q) return true
   const hay = `${s.title} ${s.branch} ${s.lastPrompt} ${s.projectId}`.toLowerCase()
   return q.toLowerCase().split(/\s+/).every((w) => hay.includes(w))
+}
+
+export const totalTokens = (t: TokenUse) => t.input + t.output + t.cacheWrite + t.cacheRead
+
+export function fmtTokens(n: number): string {
+  if (n >= 1e9) return `${(n / 1e9).toFixed(n >= 1e10 ? 0 : 1)}B`
+  if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M`
+  if (n >= 1e3) return `${Math.round(n / 1e3)}k`
+  return String(n)
+}
+
+export const tokenBreakdown = (t: TokenUse) =>
+  `${fmtTokens(t.input)} input, ${fmtTokens(t.output)} output, ${fmtTokens(t.cacheWrite)} written to cache, ${fmtTokens(t.cacheRead)} read from cache`
+
+/** "2h 10m", "3d 4h", "12m": how long until a moment in the future. */
+export function until(ts: number, now = Date.now()): string {
+  const m = Math.max(0, Math.round((ts - now) / 60000))
+  if (m < 60) return `${m}m`
+  if (m < 60 * 24) return `${Math.floor(m / 60)}h ${m % 60}m`
+  return `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h`
 }

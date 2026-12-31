@@ -6,7 +6,7 @@ import type { ActionResult, DeleteSessionOptions, OpenSessionOptions, OpenSessio
 import { forgetBackground, startBackground, stopBackground } from './bg.ts'
 import { createWorktree, removeWorktree } from './git.ts'
 import { readLive } from './live.ts'
-import { JOBS_DIR, PROJECTS_DIR, SESSIONS_DIR, PLANS_DIR, CLAUDE_PLANS_DIR, HOME } from './paths.ts'
+import { DATA_DIR, JOBS_DIR, PROJECTS_DIR, SESSIONS_DIR, PLANS_DIR, CLAUDE_PLANS_DIR, HOME } from './paths.ts'
 import { closeAll, keepPty, killPty, openCount, ptyCwds, replayPty, resizePty, shellCount, spawnPty, writePty } from './pty.ts'
 import { buildSnapshot } from './snapshot.ts'
 import { movePlan, readTasks, removePlan, removeTask, savePlan, saveTask } from './store.ts'
@@ -73,6 +73,13 @@ function watch() {
     } catch (e) {
       console.error('cannot watch', dir, e)
     }
+  }
+  // The status line rewrites the plan-limit reading here.
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true })
+    fs.watch(DATA_DIR, (_event, name) => { if (name === 'usage.json') rebuildSoon() })
+  } catch (e) {
+    console.error('cannot watch', DATA_DIR, e)
   }
   // Git state changes without touching any of the folders above.
   setInterval(() => { if (win?.isFocused()) rebuildSoon(0, true) }, 60_000)

@@ -4,6 +4,7 @@
 import type { Project, SessionInfo, Snapshot } from '../shared/types.ts'
 import { readProjects, resolveRoot, worktreeFor } from './git.ts'
 import { indexSessions, titleOf } from './indexer.ts'
+import { readLimits } from './limits.ts'
 import { readLive } from './live.ts'
 import { HOME } from './paths.ts'
 import { readPlans, readTasks } from './store.ts'
@@ -15,12 +16,12 @@ const GIT_TTL_MS = 5 * 60_000
 let gitCache: { key: string; at: number; projects: Project[] } | null = null
 
 export async function buildSnapshot(freshGit = false): Promise<Snapshot> {
-  const [indexed, live, tasks, plans] = await Promise.all([indexSessions(), readLive(), readTasks(), readPlans()])
+  const [indexed, live, tasks, plans, limits] = await Promise.all([indexSessions(), readLive(), readTasks(), readPlans(), readLimits()])
 
   const sessions: SessionInfo[] = indexed.map((s) => ({
     id: s.id, file: s.file, cwd: s.cwd, lastCwd: s.lastCwd || s.cwd, branch: s.branch,
     title: titleOf(s), lastPrompt: s.lastPrompt, firstTs: s.firstTs, lastTs: s.lastTs,
-    turns: s.turns, model: s.model, size: s.size, projectId: '', worktreePath: '',
+    turns: s.turns, model: s.model, size: s.size, tokens: s.tokens, projectId: '', worktreePath: '',
   }))
   const byId = new Map(sessions.map((s) => [s.id, s]))
 
@@ -36,7 +37,7 @@ export async function buildSnapshot(freshGit = false): Promise<Snapshot> {
       sessions.push({
         id: sessionId, file: '', cwd, lastCwd: cwd, branch: '', title: info.name || 'New session',
         lastPrompt: '', firstTs: startedAt, lastTs: info.updatedAt || startedAt, turns: 0, model: '',
-        size: 0, projectId: '', worktreePath: '', live: info,
+        size: 0, tokens: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 }, projectId: '', worktreePath: '', live: info,
       })
     }
   }
@@ -64,5 +65,5 @@ export async function buildSnapshot(freshGit = false): Promise<Snapshot> {
   }
 
   located.sort((a, b) => b.lastTs - a.lastTs)
-  return { sessions: located, projects, tasks, plans, indexing: false, home: HOME }
+  return { sessions: located, projects, tasks, plans, indexing: false, home: HOME, limits }
 }

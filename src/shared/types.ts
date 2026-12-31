@@ -16,6 +16,32 @@ export interface LiveInfo {
   updatedAt: number
 }
 
+/** Tokens a session has used over its whole life, as recorded in its transcript. */
+export interface TokenUse {
+  input: number
+  output: number
+  /** Context written to the prompt cache. */
+  cacheWrite: number
+  /** Context re-read from the prompt cache; cheap, and usually the largest number by far. */
+  cacheRead: number
+}
+
+/** One of the subscription's usage windows. */
+export interface LimitWindow {
+  /** 0 to 100. */
+  pct: number
+  /** When the window starts over, in ms, or 0 if unknown. */
+  resetsAt: number
+}
+
+/** Plan-limit usage as last reported by Claude Code's status line. */
+export interface Limits {
+  /** When the reading was taken, in ms. */
+  at: number
+  fiveHour?: LimitWindow
+  week?: LimitWindow
+}
+
 export interface SessionInfo {
   id: string
   /** Transcript path; empty for a live session that has not written one yet. */
@@ -32,6 +58,7 @@ export interface SessionInfo {
   turns: number
   model: string
   size: number
+  tokens: TokenUse
   projectId: string
   worktreePath: string
   live?: LiveInfo
@@ -91,6 +118,8 @@ export interface Snapshot {
   plans: Plan[]
   indexing: boolean
   home: string
+  /** Absent until the status line has saved a reading; see the README. */
+  limits?: Limits
 }
 
 export interface TranscriptItem {

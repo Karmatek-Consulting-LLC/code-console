@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { TranscriptItem } from '../../shared/types.ts'
 import { useConsole } from './ctx.ts'
-import { ago, api, isRunning, LAMP_LABEL, lampOf, md, tilde } from './util.ts'
+import { ago, api, isRunning, LAMP_LABEL, lampOf, md, tilde, fmtTokens, tokenBreakdown, totalTokens } from './util.ts'
 
 const TOOLS_SHOWN = 5
 
@@ -41,6 +41,7 @@ export function Transcript({ sessionId }: { sessionId: string }) {
             {s.branch && <span className="ref">{s.branch}</span>}
             <span>{s.turns} prompt{s.turns === 1 ? '' : 's'}</span>
             {s.model && <span>{s.model.replace(/^claude-/, '')}</span>}
+            {totalTokens(s.tokens) > 0 && <span title={tokenBreakdown(s.tokens)}>{fmtTokens(totalTokens(s.tokens))} tokens</span>}
             <span>{ago(s.lastTs)} ago</span>
           </p>
           <p className="t-path ref">{tilde(s.lastCwd, snap.home)}</p>

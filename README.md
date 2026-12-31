@@ -49,6 +49,13 @@ Each repository's worktrees with branch, uncommitted changes and the sessions
 that ran there. Start Claude or a shell in any of them, create a new one, or
 remove one when the work is merged.
 
+### Usage
+
+![Plan-limit meters in the title bar, opened to show reset times and tokens by project and session](docs/usage.png)
+
+How close you are to your plan's 5-hour and weekly limits, across every
+session at once, plus where the tokens went.
+
 ### Plans
 
 ![A Markdown plan with a live preview, filed under its project](docs/plans.png)
@@ -121,6 +128,11 @@ edit and rerun `python3 scripts/make-icon.py`, then package again.
   from its editor.
   Hand one to a new session, or turn it into a task. Plans written by Claude
   Code's plan mode (`~/.claude/plans`) are listed read-only.
+- **Usage.** The title bar shows how much of your plan's 5-hour and weekly
+  limits is used, turning amber at 75% and red at 90%. Click it for when each
+  window starts over, tokens by project, and the largest sessions. Each
+  session's header shows its own total, subagents included. Plan limits need
+  one line in your Claude Code status line script; see below.
 - **Terminal.** Tabs, a two-pane split, 20,000 lines of scrollback, and
   Shift+Enter for a newline in Claude's prompt.
 
@@ -135,6 +147,23 @@ edit and rerun `python3 scripts/make-icon.py`, then package again.
 | ⌘\\ | Show or hide the sidebar |
 | ⌘R | Refresh sessions and git status |
 
+## Plan limits in the title bar
+
+Claude Code reports plan-limit usage only to its
+[status line](https://code.claude.com/docs/en/statusline) command, and only for
+Pro, Max and Ultra subscriptions. To let Code Console see it, add this line to
+your status line script, after the script has read its input into `$input`:
+
+```sh
+echo "$input" | jq -ce 'select(.rate_limits) | {rate_limits, at: now}' > ~/.code-console/usage.json.tmp 2>/dev/null && mv ~/.code-console/usage.json.tmp ~/.code-console/usage.json
+```
+
+It saves the two percentages and their reset times to
+`~/.code-console/usage.json` each time the status line runs, which is whenever
+a session you have open gets a reply. Nothing is sent anywhere, and the app
+never reads Claude's credentials. Token counts need no setup: they come from
+the session files.
+
 ## How it works
 
 Code Console reads Claude Code's files and changes them in one case only:
@@ -148,6 +177,7 @@ with `claude --bg`, joined with `claude attach`, and stopped with `claude stop`.
 | `~/.claude/sessions/*.json` | Which sessions have a running process, and their status |
 | `~/.claude/jobs/*/state.json` | Background sessions and what they are waiting on |
 | `git worktree list`, `git status` | Worktrees, branches and change counts |
+| `~/.code-console/usage.json` | Plan-limit usage, saved by your status line script |
 
 Its own data lives in `~/.code-console`: `tasks.json`, `plans/<project>/*.md`
 (each project folder holds a `.project` file naming the repository), and
