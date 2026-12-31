@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, shell, systemPreferences } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -349,6 +349,14 @@ function ipc() {
 app.setName('Code Console')
 // Development runs keep their own window settings, so they never disturb the installed app's.
 if (!app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), 'Code Console Dev'))
+// macOS rewrites what is typed in text fields: two spaces become a period, quotes turn
+// curly, two hyphens become a dash. In a terminal those are wrong characters, so they
+// are switched off for this app only. System settings and other apps are unaffected.
+if (process.platform === 'darwin') {
+  for (const key of ['NSAutomaticPeriodSubstitutionEnabled', 'NSAutomaticQuoteSubstitutionEnabled', 'NSAutomaticDashSubstitutionEnabled', 'NSAutomaticSpellingCorrectionEnabled', 'NSAutomaticCapitalizationEnabled']) {
+    systemPreferences.setUserDefault(key, 'boolean', false)
+  }
+}
 void app.whenReady().then(() => {
   ipc()
   menu()
