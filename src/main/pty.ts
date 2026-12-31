@@ -74,6 +74,27 @@ export const killPty = (id: string) => {
 }
 export const replayPty = (id: string) => ptys.get(id)?.tail ?? ''
 export const killAll = () => { for (const id of [...ptys.keys()]) killPty(id) }
+
+/**
+ * Closes every terminal and resolves once each has actually exited. The app must
+ * not shut down before this: a terminal that exits while Electron is tearing down
+ * makes the terminal library abort the whole process. A terminal that ignores the
+ * polite request is killed outright after a moment. Ending an attach terminal this
+ * way does not end the Claude session behind it.
+ */
+export async function closeAll(graceMs = 1200, limitMs = 3000): Promise<void> {
+  killAll()
+  const started = Date.now()
+  let forced = false
+  while (ptys.size > 0 && Date.now() - started < limitMs) {
+    if (!forced && Date.now() - started >= graceMs) {
+      forced = true
+      for (const e of ptys.values()) try { e.proc.kill('SIGKILL') } catch {}
+    }
+    await new Promise((r) => setTimeout(r, 25))
+  }
+}
+export const openCount = () => ptys.size
 /** Shells are the only terminals whose work ends when this app quits. */
 export const shellCount = () => [...ptys.values()].filter((e) => e.info.kind === 'shell').length
 export const ptyCwds = () => [...ptys.values()].map((e) => e.info.cwd)

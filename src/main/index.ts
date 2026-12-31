@@ -7,7 +7,7 @@ import { forgetBackground, startBackground, stopBackground } from './bg.ts'
 import { createWorktree, removeWorktree } from './git.ts'
 import { readLive } from './live.ts'
 import { JOBS_DIR, PROJECTS_DIR, SESSIONS_DIR, PLANS_DIR, CLAUDE_PLANS_DIR, HOME } from './paths.ts'
-import { keepPty, killAll, killPty, ptyCwds, replayPty, resizePty, shellCount, spawnPty, writePty } from './pty.ts'
+import { closeAll, keepPty, killPty, openCount, ptyCwds, replayPty, resizePty, shellCount, spawnPty, writePty } from './pty.ts'
 import { buildSnapshot } from './snapshot.ts'
 import { movePlan, readTasks, removePlan, removeTask, savePlan, saveTask } from './store.ts'
 import { readTranscript } from './transcript.ts'
@@ -180,7 +180,7 @@ async function selfCheck(w: BrowserWindow) {
   } catch (e) {
     console.log('[self-check failed]', e)
   }
-  killAll()
+  await closeAll()
   app.exit(0)
 }
 
@@ -357,5 +357,13 @@ void app.whenReady().then(() => {
   void rebuild()
   app.on('activate', () => { if (!win) createWindow() })
 })
-app.on('window-all-closed', () => { killAll(); app.quit() })
-app.on('before-quit', () => killAll())
+app.on('window-all-closed', () => app.quit())
+// Quitting waits for every terminal to finish closing first; see closeAll.
+let closing = false
+app.on('before-quit', (e) => {
+  if (openCount() === 0) return
+  e.preventDefault()
+  if (closing) return
+  closing = true
+  void closeAll().finally(() => { closing = false; app.quit() })
+})
