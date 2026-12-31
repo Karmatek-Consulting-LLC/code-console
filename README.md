@@ -1,8 +1,60 @@
-# Code Console
+<p align="center">
+  <img src="docs/icon.png" width="128" height="128" alt="Code Console icon">
+</p>
 
-A desktop terminal built for running Claude Code. One window shows every Claude
-session on this machine, the worktree and branch each one belongs to, and a
-task board and plans to organize the work around them.
+<h1 align="center">Code Console</h1>
+
+<p align="center">
+  A desktop terminal built for running Claude Code.<br>
+  Every session on your machine, the worktree and branch each one belongs to,<br>
+  and a task board and plans to organize the work around them.
+</p>
+
+![The session list beside a conversation, with lamps showing which sessions are working and which need you](docs/sessions.png)
+
+Claude Code is easy to start and hard to keep track of. A few days in, there
+are sessions across several repositories and worktrees, some still working,
+some waiting on an answer, most forgotten. Code Console puts them in one
+window: what is running, what needs you, where each one lives, and what it was
+for.
+
+The screenshots use sample projects, not real work.
+
+## A tour
+
+### Sessions
+
+Every Claude session, grouped by repository. A lamp shows live state: teal
+while working, amber when a session is waiting on you, and those are pinned to
+the top. Click a session to attach to it in a terminal; Option-click to read
+the conversation without starting anything.
+
+Sessions run as Claude Code background sessions, so they outlive the app.
+Close a tab or quit, and the work carries on.
+
+### Tasks
+
+![A four-column task board with a task open, showing its plan, notes and linked session](docs/tasks.png)
+
+A task holds notes, a project, a plan and the sessions that worked on it.
+Starting a session from a task links it automatically, and each card shows the
+live state of its sessions.
+
+### Worktrees
+
+![Worktrees for each repository beside a shell opened in one of them](docs/worktrees.png)
+
+Each repository's worktrees with branch, uncommitted changes and the sessions
+that ran there. Start Claude or a shell in any of them, create a new one, or
+remove one when the work is merged.
+
+### Plans
+
+![A Markdown plan with a live preview, filed under its project](docs/plans.png)
+
+Markdown files with a live preview, filed per project. Hand a plan to a new
+session or turn it into a task. Plans written by Claude Code's plan mode are
+listed too.
 
 ## Run it
 
@@ -12,7 +64,8 @@ pnpm build && pnpm start     # or `pnpm dev` for hot reload
 ```
 
 Requires Node 22.18+ (the scripts run TypeScript directly), pnpm, git, and the
-`claude` CLI on your login shell's PATH. Built and tested on macOS.
+`claude` CLI on your login shell's PATH. Built and tested on macOS with Apple
+Silicon; other platforms are untested.
 
 ## Install it as an app
 
@@ -28,7 +81,7 @@ running app before copying a new build over it; Claude sessions keep running.
 The icon is `build/icon.png` (1024x1024). Replace that file to change it, or
 edit and rerun `python3 scripts/make-icon.py`, then package again.
 
-## What it does
+## Features in detail
 
 - **Sessions.** Every transcript under `~/.claude/projects`, grouped by
   repository, with title, branch and last activity. A lamp shows live state:
