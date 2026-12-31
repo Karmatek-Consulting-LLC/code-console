@@ -12,6 +12,7 @@ import fsp from 'node:fs/promises'
 import path from 'node:path'
 import readline from 'node:readline'
 import { DATA_DIR, PROJECTS_DIR } from './paths.ts'
+import type { TokenUse } from '../shared/types.ts'
 
 export interface IndexedSession {
   id: string
@@ -30,6 +31,9 @@ export interface IndexedSession {
   turns: number
   model: string
   size: number
+  tokens: TokenUse
+  /** The API message last counted. One reply is written as several rows that repeat its usage. */
+  lastMessageId: string
 }
 
 interface CacheEntry {
@@ -38,9 +42,11 @@ interface CacheEntry {
   /** Bytes consumed so far, always ending on a line boundary. */
   offset: number
   info: IndexedSession
+  /** Set for a subagent's transcript: the session whose work it was part of. */
+  parent?: string
 }
 
-const CACHE_VERSION = 5
+const CACHE_VERSION = 7
 const CACHE_FILE = path.join(DATA_DIR, 'index-cache.json')
 const MAX_LINE = 4 * 1024 * 1024
 
@@ -69,6 +75,7 @@ function blank(id: string, file: string): IndexedSession {
   return {
     id, file, cwd: '', lastCwd: '', branch: '', customTitle: '', aiTitle: '', agentName: '',
     firstPrompt: '', lastPrompt: '', firstTs: 0, lastTs: 0, turns: 0, model: '', size: 0,
+    tokens: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 }, lastMessageId: '',
   }
 }
 
@@ -89,11 +96,27 @@ export function promptText(content: unknown): string {
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s).replace(/\s+/g, ' ')
 
 /** Folds one transcript line into the summary. Exported for tests. */
+/** Adds a reply's token usage once, however many rows it was written as. Side conversations count: they are real usage. */
+function countTokens(info: IndexedSession, row: any) {
+  const message = row.type === 'assistant' ? row.message : null
+  const usage = message?.usage
+  if (!usage) return
+  const id = String(message.id || '')
+  if (id && id === info.lastMessageId) return
+  info.lastMessageId = id
+  const n = (v: unknown) => (typeof v === 'number' && v > 0 ? v : 0)
+  info.tokens.input += n(usage.input_tokens)
+  info.tokens.output += n(usage.output_tokens)
+  info.tokens.cacheWrite += n(usage.cache_creation_input_tokens)
+  info.tokens.cacheRead += n(usage.cache_read_input_tokens)
+}
+
 export function applyLine(info: IndexedSession, line: string) {
   if (line.length > MAX_LINE) return
   if (line.startsWith('{"parentUuid"')) {
     let row: any
     try { row = JSON.parse(line) } catch { return }
+    countTokens(info, row)
     if (row.isSidechain) return
     if (row.type !== 'user' && row.type !== 'assistant') return
     const ts = row.timestamp ? Date.parse(row.timestamp) : 0
@@ -149,14 +172,28 @@ async function parseFrom(file: string, start: number, info: IndexedSession): Pro
   return consumed
 }
 
-async function listTranscripts(): Promise<string[]> {
-  const out: string[] = []
+interface Found { file: string; parent?: string }
+
+/**
+ * Every session transcript, plus the transcripts of the subagents each session
+ * started. Those sit in `<session id>/subagents/` beside the session's own file and
+ * are only read for the tokens they used.
+ */
+async function listTranscripts(): Promise<Found[]> {
+  const out: Found[] = []
   let dirs: string[] = []
   try { dirs = await fsp.readdir(PROJECTS_DIR) } catch { return out }
   await Promise.all(dirs.map(async (d) => {
-    let names: string[] = []
-    try { names = await fsp.readdir(path.join(PROJECTS_DIR, d)) } catch { return }
-    for (const n of names) if (n.endsWith('.jsonl')) out.push(path.join(PROJECTS_DIR, d, n))
+    let entries: fs.Dirent[] = []
+    try { entries = await fsp.readdir(path.join(PROJECTS_DIR, d), { withFileTypes: true }) } catch { return }
+    await Promise.all(entries.map(async (e) => {
+      if (e.isFile() && e.name.endsWith('.jsonl')) { out.push({ file: path.join(PROJECTS_DIR, d, e.name) }); return }
+      if (!e.isDirectory()) return
+      const sub = path.join(PROJECTS_DIR, d, e.name, 'subagents')
+      let names: string[] = []
+      try { names = await fsp.readdir(sub, { recursive: true }) } catch { return }
+      for (const n of names) if (n.endsWith('.jsonl')) out.push({ file: path.join(sub, n), parent: e.name })
+    }))
   }))
   return out
 }
@@ -165,13 +202,14 @@ async function listTranscripts(): Promise<string[]> {
 export async function indexSessions(): Promise<IndexedSession[]> {
   await loadCache()
   const files = await listTranscripts()
-  const seen = new Set(files)
+  const seen = new Set(files.map((f) => f.file))
   let dirty = false
   for (const key of cache.keys()) if (!seen.has(key)) { cache.delete(key); dirty = true }
 
   const queue = [...files]
   const worker = async () => {
-    for (let file = queue.pop(); file; file = queue.pop()) {
+    for (let found = queue.pop(); found; found = queue.pop()) {
+      const { file, parent } = found
       let st: fs.Stats
       try { st = await fsp.stat(file) } catch { continue }
       const hit = cache.get(file)
@@ -182,7 +220,7 @@ export async function indexSessions(): Promise<IndexedSession[]> {
       try {
         const offset = await parseFrom(file, resume ? hit.offset : 0, info)
         info.size = st.size
-        cache.set(file, { mtimeMs: st.mtimeMs, size: st.size, offset, info })
+        cache.set(file, { mtimeMs: st.mtimeMs, size: st.size, offset, info, parent })
         dirty = true
       } catch {
         // File vanished or is unreadable mid-scan; pick it up next time.
@@ -192,7 +230,22 @@ export async function indexSessions(): Promise<IndexedSession[]> {
   await Promise.all(Array.from({ length: 6 }, worker))
   if (dirty) saveCache().catch(() => {})
 
-  return [...cache.values()].map((e) => e.info).filter((s) => s.turns > 0 || s.aiTitle || s.customTitle)
+  // A session's total includes what its subagents used.
+  const delegated = new Map<string, TokenUse>()
+  for (const e of cache.values()) {
+    if (!e.parent) continue
+    const sum = delegated.get(e.parent) ?? { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 }
+    for (const k of Object.keys(sum) as (keyof TokenUse)[]) sum[k] += e.info.tokens[k]
+    delegated.set(e.parent, sum)
+  }
+  return [...cache.values()]
+    .filter((e) => !e.parent && (e.info.turns > 0 || e.info.aiTitle || e.info.customTitle))
+    .map(({ info }) => {
+      const extra = delegated.get(info.id)
+      if (!extra) return info
+      const t = info.tokens
+      return { ...info, tokens: { input: t.input + extra.input, output: t.output + extra.output, cacheWrite: t.cacheWrite + extra.cacheWrite, cacheRead: t.cacheRead + extra.cacheRead } }
+    })
 }
 
 export function titleOf(s: IndexedSession): string {

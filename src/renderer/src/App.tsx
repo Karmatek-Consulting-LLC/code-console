@@ -7,6 +7,7 @@ import { Palette } from './Palette.tsx'
 import { PlanEditor } from './PlanEditor.tsx'
 import { PlansList, SessionsList, WorktreesList } from './Sidebar.tsx'
 import { TerminalPane } from './Terminal.tsx'
+import { Usage } from './Usage.tsx'
 import { BOARD, close, emptyWorkspace, focus, initialWorkspace, open, patch, step, toggleSplit, type Workspace } from './tabs.ts'
 import { Transcript } from './Transcript.tsx'
 import { api, baseName, lampOf } from './util.ts'
@@ -265,6 +266,7 @@ export function App() {
           <button className="search" onClick={() => setPalette(true)}>
             <span>Search sessions or run a command</span><kbd>⌘K</kbd>
           </button>
+          <Usage />
           <span className="tally">
             {working > 0 && <span className="tally-item"><i className="lamp working" />{working} working</span>}
             {waiting > 0 && <span className="tally-item"><i className="lamp waiting" />{waiting} need{waiting === 1 ? 's' : ''} you</span>}

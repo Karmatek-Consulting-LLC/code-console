@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parseStatus, parseWorktreeList, worktreeFor } from '../src/main/git.ts'
 import { applyLine, promptText, titleOf, type IndexedSession } from '../src/main/indexer.ts'
+import { parseLimits } from '../src/main/limits.ts'
 import { lampFor } from '../src/main/live.ts'
 import { cleanEnv, shq } from '../src/main/pty.ts'
 import { planTitle } from '../src/main/store.ts'
@@ -9,7 +10,7 @@ import { toItem } from '../src/main/transcript.ts'
 
 const blank = (): IndexedSession => ({
   id: 's', file: 'f', cwd: '', lastCwd: '', branch: '', customTitle: '', aiTitle: '', agentName: '', firstPrompt: '',
-  lastPrompt: '', firstTs: 0, lastTs: 0, turns: 0, model: '', size: 0,
+  lastPrompt: '', firstTs: 0, lastTs: 0, turns: 0, model: '', size: 0, tokens: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 }, lastMessageId: '',
 })
 const row = (o: object) => JSON.stringify({ parentUuid: null, ...o })
 
@@ -109,4 +110,21 @@ test('a name given with /rename wins over the generated title', () => {
   assert.equal(titleOf(s), 'My name')
   applyLine(s, '{"type":"custom-title","customTitle":"Renamed again","sessionId":"s"}')
   assert.equal(titleOf(s), 'Renamed again')
+})
+
+test('token usage is counted once per reply, however many rows repeat it', () => {
+  const s = blank()
+  const row = (id: string, extra = {}) => JSON.stringify({ parentUuid: 'p', type: 'assistant', message: { id, usage: { input_tokens: 10, output_tokens: 5, cache_creation_input_tokens: 100, cache_read_input_tokens: 1000 } }, ...extra })
+  applyLine(s, row('m1')); applyLine(s, row('m1')); applyLine(s, row('m1'))
+  applyLine(s, row('m2'))
+  applyLine(s, row('m3', { isSidechain: true }))
+  applyLine(s, JSON.stringify({ parentUuid: 'p', type: 'user', message: { content: 'hi' } }))
+  assert.deepEqual(s.tokens, { input: 30, output: 15, cacheWrite: 300, cacheRead: 3000 })
+})
+
+test('plan limits are read from what the status line saved', () => {
+  assert.deepEqual(parseLimits({ at: 1700000000.5, rate_limits: { five_hour: { used_percentage: 23.5, resets_at: 1700003600 }, seven_day: { used_percentage: 61 } } }),
+    { at: 1700000000500, fiveHour: { pct: 23.5, resetsAt: 1700003600000 }, week: { pct: 61, resetsAt: 0 } })
+  assert.deepEqual(parseLimits({ at: 5, rate_limits: { seven_day: { used_percentage: 0, resets_at: 9 } } }), { at: 5000, fiveHour: undefined, week: { pct: 0, resetsAt: 9000 } })
+  for (const bad of [null, {}, { rate_limits: null }, { rate_limits: { five_hour: {} } }, { rate_limits: { five_hour: { used_percentage: 'x' } } }]) assert.equal(parseLimits(bad), undefined)
 })
