@@ -12,17 +12,21 @@ const COLUMNS: { id: TaskStatus; label: string }[] = [
 ]
 
 export function Board() {
-  const { snap, actions, selectedTaskId } = useConsole()
+  const { snap, actions, selectedTaskId, scope } = useConsole()
   const [draft, setDraft] = useState('')
+  const mine = scope ? snap.tasks.filter((t) => t.projectId === scope) : snap.tasks
+  const scopeName = snap.projects.find((p) => p.id === scope)?.name
+  // A task from another project is not shown while this one is in view.
+  const selected = mine.find((t) => t.id === selectedTaskId)
   const [over, setOver] = useState<TaskStatus | null>(null)
-  const selected = snap.tasks.find((t) => t.id === selectedTaskId)
+
   const sessions = new Map(snap.sessions.map((s) => [s.id, s]))
 
   const add = () => {
     const title = draft.trim()
     if (!title) return
     const now = Date.now()
-    const task: Task = { id: uid(), title, notes: '', status: 'backlog', projectId: '', planId: '', sessionIds: [], createdAt: now, updatedAt: now }
+    const task: Task = { id: uid(), title, notes: '', status: 'backlog', projectId: scope, planId: '', sessionIds: [], createdAt: now, updatedAt: now }
     actions.saveTask(task)
     actions.openBoard(task.id)
     setDraft('')
@@ -32,11 +36,11 @@ export function Board() {
     <div className="board">
       <div className="board-main">
         <form className="board-add" onSubmit={(e) => { e.preventDefault(); add() }}>
-          <input className="filter" placeholder="Add a task, then press Enter" value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="New task title" />
+          <input className="filter" placeholder={scopeName ? `Add a task to ${scopeName}, then press Enter` : 'Add a task, then press Enter'} value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="New task title" />
         </form>
         <div className="columns">
           {COLUMNS.map((col) => {
-            const tasks = snap.tasks.filter((t) => t.status === col.id).sort((a, b) => b.updatedAt - a.updatedAt)
+            const tasks = mine.filter((t) => t.status === col.id).sort((a, b) => b.updatedAt - a.updatedAt)
             return (
               <section key={col.id} className={`column ${over === col.id ? 'over' : ''}`}
                 onDragOver={(e) => { e.preventDefault(); setOver(col.id) }} onDragLeave={() => setOver((o) => (o === col.id ? null : o))}
@@ -54,15 +58,15 @@ export function Board() {
                       onDragStart={(e) => e.dataTransfer.setData('text/task', t.id)} onClick={() => actions.openBoard(t.id)}>
                       <span className="card-title">{t.title}</span>
                       <span className="card-meta">
-                        {project && <span>{project.name}</span>}
+                        {project && !scope && <span>{project.name}</span>}
                         {linked.length > 0 && <span className="card-lamps">{linked.map((s) => <i key={s.id} className={`lamp ${lampOf(s)}`} />)}</span>}
                         {t.planId && <span>Has plan</span>}
                       </span>
                     </button>
                   )
                 })}
-                {tasks.length === 0 && col.id === 'backlog' && snap.tasks.length === 0 && (
-                  <p className="empty">Nothing here yet. Add a task above, then start sessions from it so the work stays together.</p>
+                {tasks.length === 0 && col.id === 'backlog' && mine.length === 0 && (
+                  <p className="empty">{scopeName ? `No tasks for ${scopeName} yet.` : 'Nothing here yet.'} Add a task above, then start sessions from it so the work stays together.</p>
                 )}
               </section>
             )
@@ -122,7 +126,7 @@ function TaskDetail({ task }: { task: Task }) {
       <label className="field">Plan
         <select value={task.planId} onChange={(e) => set({ planId: e.target.value })}>
           <option value="">None</option>
-          {snap.plans.map((p) => <option key={p.path} value={p.path}>{p.title}</option>)}
+          {snap.plans.filter((p) => !task.projectId || !p.projectId || p.projectId === task.projectId || p.path === task.planId).map((p) => <option key={p.path} value={p.path}>{p.title}</option>)}
         </select>
       </label>
       {plan && <button className="link" onClick={() => actions.openPlan(plan.path)}>Open plan</button>}

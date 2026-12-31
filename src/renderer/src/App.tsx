@@ -29,10 +29,16 @@ export function App() {
   const [toast, setToast] = useState('')
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
+  const [scopeChoice, setScopeChoice] = useState(() => localStorage.getItem('scope') ?? '')
+  const [sidebar, setSidebar] = useState(() => localStorage.getItem('sidebar') !== 'hidden')
+  // A remembered project that no longer has any sessions falls back to showing everything.
+  const scope = snap && !snap.projects.some((p) => p.id === scopeChoice) ? '' : scopeChoice
+  const pickScope = (id: string) => { setScopeChoice(id); localStorage.setItem('scope', id) }
+  const toggleSidebar = useCallback(() => setSidebar((on) => { localStorage.setItem('sidebar', on ? 'hidden' : 'shown'); return !on }), [])
 
   // Handlers registered once read the latest state through this ref.
-  const live = useRef({ snap, tabs, activeId, splitId })
-  live.current = { snap, tabs, activeId, splitId }
+  const live = useRef({ snap, tabs, activeId, splitId, scope })
+  live.current = { snap, tabs, activeId, splitId, scope }
 
   useEffect(() => {
     void api.getState().then(setSnap)
@@ -153,9 +159,9 @@ export function App() {
       const id = `plan:${planId}`
       setWs((w) => (w.tabs.some((t) => t.id === id) ? focus(w, id) : open(w, { id, kind: 'plan', planId })))
     },
-    async newPlan(title = 'Untitled plan', body = '') {
+    async newPlan(title = 'Untitled plan', body = '', projectId = live.current.scope) {
       try {
-        const plan = await api.savePlan({ title, body: body || `# ${title}\n\n` })
+        const plan = await api.savePlan({ title, body: body || `# ${title}\n\n`, projectId })
         setSnap((s) => (s ? { ...s, plans: [plan, ...s.plans.filter((p) => p.id !== plan.id)] } : s))
         actions.openPlan(plan.path)
         return plan.path
@@ -209,6 +215,9 @@ export function App() {
       const project = s?.projects.find((p) => p.id === session?.projectId)
       if (session && project?.exists) return project.worktrees.some((w) => w.path === session.worktreePath && w.exists) ? session.worktreePath : project.id
     }
+    // Otherwise the project in view, or failing that wherever work happened most recently.
+    const inScope = s?.projects.find((p) => p.id === live.current.scope && p.exists)
+    if (inScope) return inScope.id
     const recent = s?.sessions.find((x) => s.projects.find((p) => p.id === x.projectId)?.exists)
     return recent?.projectId || s?.home || '/'
   }, [])
@@ -219,6 +228,7 @@ export function App() {
     else if (action === 'close-tab') closeTab(live.current.activeId)
     else if (action === 'palette') setPalette((p) => !p)
     else if (action === 'board') actions.openBoard()
+    else if (action === 'sidebar') toggleSidebar()
     else if (action === 'refresh') void api.refresh()
     else if (action === 'next-tab') setWs((w) => step(w, 1))
     else if (action === 'prev-tab') setWs((w) => step(w, -1))
@@ -240,10 +250,15 @@ export function App() {
   }
 
   return (
-    <ConsoleCtx.Provider value={{ snap, actions, selectedTaskId }}>
-      <div className="app">
+    <ConsoleCtx.Provider value={{ snap, actions, selectedTaskId, scope }}>
+      <div className={`app ${sidebar ? '' : 'no-side'}`}>
         <header className="titlebar">
+          <button className="side-toggle" aria-pressed={sidebar} aria-label={sidebar ? 'Hide sidebar' : 'Show sidebar'} title={`${sidebar ? 'Hide' : 'Show'} sidebar (⌘\\)`} onClick={toggleSidebar}><i /></button>
           <span className="brand">Code Console</span>
+          <select className="scope" value={scope} onChange={(e) => pickScope(e.target.value)} aria-label="Project in view" title="Narrow sessions, worktrees, tasks and plans to one project">
+            <option value="">All projects</option>
+            {recentProjects(snap).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
           <button className="search" onClick={() => setPalette(true)}>
             <span>Search sessions or run a command</span><kbd>⌘K</kbd>
           </button>
@@ -253,7 +268,7 @@ export function App() {
           </span>
         </header>
 
-        <aside className="side">
+        <aside className="side" hidden={!sidebar}>
           <nav className="views" role="tablist">
             {VIEWS.map((v) => (
               <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? 'on' : ''} onClick={() => setView(v.id)}>{v.label}</button>
@@ -295,7 +310,7 @@ export function App() {
                   {t.kind === 'board' && <Board />}
                   {t.kind === 'term' && <TerminalPane ptyId={t.ptyId} visible={shown} focused={t.id === activeId && !palette && !ask} onUse={() => keepTab(t.id)} />}
                   {t.kind === 'transcript' && <Transcript sessionId={t.sessionId} />}
-                  {t.kind === 'plan' && <PlanEditor planId={t.planId} onGone={() => closeTab(t.id)} />}
+                  {t.kind === 'plan' && <PlanEditor planId={t.planId} onGone={() => closeTab(t.id)} onMoved={(to) => { closeTab(t.id); actions.openPlan(to) }} />}
                 </section>
               )
             })}
@@ -315,6 +330,13 @@ export function App() {
       </div>
     </ConsoleCtx.Provider>
   )
+}
+
+/** Projects ordered by most recent session, which is the order people look for them in. */
+function recentProjects(snap: Snapshot) {
+  const order = new Map<string, number>()
+  for (const s of snap.sessions) if (!order.has(s.projectId)) order.set(s.projectId, order.size)
+  return [...snap.projects].sort((a, b) => (order.get(a.id) ?? 1e9) - (order.get(b.id) ?? 1e9))
 }
 
 function activeSession(tabs: Tab[], activeId: string): string | undefined {

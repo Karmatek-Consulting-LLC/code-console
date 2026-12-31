@@ -17,7 +17,8 @@ export interface Actions {
   newSession(cwd: string, opts?: { prompt?: string; name?: string; taskId?: string }): void
   newShell(cwd: string): void
   openPlan(planId: string): void
-  newPlan(title?: string, body?: string): Promise<string | null>
+  /** Creates a plan in the given project, or in the project currently in view. */
+  newPlan(title?: string, body?: string, projectId?: string): Promise<string | null>
   openBoard(taskId?: string | null): void
   saveTask(task: Task): void
   removeTask(id: string): void
@@ -32,6 +33,8 @@ export interface Console {
   snap: Snapshot
   actions: Actions
   selectedTaskId: string | null
+  /** The project everything is narrowed to, or '' for all projects. */
+  scope: string
 }
 
 export const ConsoleCtx = createContext<Console>(null!)

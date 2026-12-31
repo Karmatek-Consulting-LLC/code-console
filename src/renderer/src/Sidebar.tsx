@@ -30,15 +30,15 @@ export function SessionRow({ s, active, showProject, bare }: { s: SessionInfo; a
 }
 
 export function SessionsList({ activeSessionId }: { activeSessionId?: string }) {
-  const { snap, actions } = useConsole()
+  const { snap, actions, scope } = useConsole()
   const [q, setQ] = useState('')
   const [runningOnly, setRunningOnly] = useState(false)
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
 
   const shown = useMemo(
-    () => snap.sessions.filter((s) => matches(s, q) && (!runningOnly || isRunning(s))),
-    [snap.sessions, q, runningOnly],
+    () => snap.sessions.filter((s) => (!scope || s.projectId === scope) && matches(s, q) && (!runningOnly || isRunning(s))),
+    [snap.sessions, q, runningOnly, scope],
   )
   const waiting = shown.filter((s) => lampOf(s) === 'waiting')
   const groups = useMemo(() => {
@@ -47,7 +47,8 @@ export function SessionsList({ activeSessionId }: { activeSessionId?: string }) 
     return [...m.entries()]
   }, [shown])
   const projects = new Map(snap.projects.map((p) => [p.id, p]))
-  const filtering = Boolean(q) || runningOnly
+  // With one project in view there is nothing to fold away or cut short.
+  const filtering = Boolean(q) || runningOnly || Boolean(scope)
 
   return (
     <div className="list">
@@ -59,7 +60,7 @@ export function SessionsList({ activeSessionId }: { activeSessionId?: string }) 
         {waiting.length > 0 && (
           <section className="group needs">
             <h3 className="group-head static"><span className="group-name">Needs you</span><span className="count">{waiting.length}</span></h3>
-            {waiting.map((s) => <SessionRow key={s.id} s={s} active={s.id === activeSessionId} showProject />)}
+            {waiting.map((s) => <SessionRow key={s.id} s={s} active={s.id === activeSessionId} showProject={!scope} />)}
           </section>
         )}
         {groups.map(([pid, list]) => {
@@ -119,8 +120,8 @@ function NewWorktree({ project }: { project: Project }) {
 }
 
 export function WorktreesList() {
-  const { snap, actions } = useConsole()
-  const repos = snap.projects.filter((p) => p.isGit && p.exists)
+  const { snap, actions, scope } = useConsole()
+  const repos = snap.projects.filter((p) => p.isGit && p.exists && (!scope || p.id === scope))
   const byWorktree = useMemo(() => {
     const m = new Map<string, SessionInfo[]>()
     for (const s of snap.sessions) if (s.worktreePath) (m.get(s.worktreePath) ?? m.set(s.worktreePath, []).get(s.worktreePath)!).push(s)
@@ -166,19 +167,22 @@ export function WorktreesList() {
             })}
           </section>
         ))}
-        {ordered.length === 0 && <p className="empty">No git repositories yet. Worktrees appear here once a session has run inside a repository.</p>}
+        {ordered.length === 0 && scope && <p className="empty">This project is not a git repository, so it has no worktrees.</p>}
+        {ordered.length === 0 && !scope && <p className="empty">No git repositories yet. Worktrees appear here once a session has run inside a repository.</p>}
       </div>
     </div>
   )
 }
 
 export function PlansList() {
-  const { snap, actions } = useConsole()
-  const mine = snap.plans.filter((p) => p.source === 'console')
-  const claude = snap.plans.filter((p) => p.source === 'claude')
+  const { snap, actions, scope } = useConsole()
+  const mine = snap.plans.filter((p) => p.source === 'console' && (!scope || p.projectId === scope))
+  // Plans from Claude's plan mode are not tied to a project, so they only appear when viewing everything.
+  const claude = scope ? [] : snap.plans.filter((p) => p.source === 'claude')
+  const projectName = (id: string) => snap.projects.find((p) => p.id === id)?.name ?? baseName(id)
   const row = (p: (typeof snap.plans)[number]) => (
     <button className="row" key={p.source + p.id} onClick={() => actions.openPlan(p.path)}>
-      <span className="row-main"><span className="row-title">{p.title}</span></span>
+      <span className="row-main"><span className="row-title">{p.title}</span>{!scope && p.projectId && <span className="row-sub">{projectName(p.projectId)}</span>}</span>
       <span className="row-age">{ago(p.updatedAt)}</span>
     </button>
   )
@@ -190,7 +194,7 @@ export function PlansList() {
       <div className="scroll">
         {mine.length > 0 && <section className="group"><h3 className="group-head static"><span className="group-name">My plans</span></h3>{mine.map(row)}</section>}
         {claude.length > 0 && <section className="group"><h3 className="group-head static"><span className="group-name">Written by Claude</span></h3>{claude.map(row)}</section>}
-        {snap.plans.length === 0 && <p className="empty">Plans are Markdown files you can hand to a session. Create one to get started.</p>}
+        {mine.length + claude.length === 0 && <p className="empty">{scope ? `No plans for ${projectName(scope)} yet. A plan is a Markdown file you can hand to a session.` : 'Plans are Markdown files you can hand to a session. Create one to get started.'}</p>}
       </div>
     </div>
   )

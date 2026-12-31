@@ -50,6 +50,15 @@ ul { list-style: none; }
   background: var(--deck); border-bottom: 1px solid var(--rail); -webkit-app-region: drag;
 }
 .brand { font-weight: 650; letter-spacing: 0.01em; }
+/* The hidden sidebar leaves the grid, so the workspace needs to be the only column. */
+.app.no-side { grid-template-columns: minmax(0, 1fr); }
+.side[hidden] { display: none; }
+.side-toggle { -webkit-app-region: no-drag; width: 26px; height: 24px; margin-right: -6px; border-radius: 5px; display: grid; place-items: center; }
+.side-toggle:hover { background: var(--hull); }
+/* A little window with its left column filled in when the sidebar is showing. */
+.side-toggle i { width: 15px; height: 12px; border: 1.5px solid var(--slate); border-radius: 3px; box-shadow: inset 4px 0 0 transparent; }
+.side-toggle[aria-pressed='true'] i { box-shadow: inset 4px 0 0 var(--slate); }
+.scope { -webkit-app-region: no-drag; max-width: 180px; background: var(--harbor); }
 .search {
   -webkit-app-region: no-drag; flex: 0 1 460px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center;
   height: 28px; padding: 0 8px 0 12px; border-radius: 7px; background: var(--harbor); border: 1px solid var(--rail); color: var(--slate);

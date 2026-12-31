@@ -9,7 +9,7 @@ import { readLive } from './live.ts'
 import { JOBS_DIR, PROJECTS_DIR, SESSIONS_DIR, PLANS_DIR, CLAUDE_PLANS_DIR, HOME } from './paths.ts'
 import { keepPty, killAll, killPty, ptyCwds, replayPty, resizePty, shellCount, spawnPty, writePty } from './pty.ts'
 import { buildSnapshot } from './snapshot.ts'
-import { readTasks, removePlan, removeTask, savePlan, saveTask } from './store.ts'
+import { movePlan, readTasks, removePlan, removeTask, savePlan, saveTask } from './store.ts'
 import { readTranscript } from './transcript.ts'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -51,9 +51,14 @@ let timer: NodeJS.Timeout | null = null
 /** How long to wait before refreshing: quick when in front, slow when not being looked at. */
 const pace = () => (!win || win.isDestroyed() || win.isMinimized() || !win.isVisible() ? 30_000 : win.isFocused() ? 1200 : 8000)
 
+let timerDue = 0
 const rebuildSoon = (ms = pace(), freshGit = false) => {
   wantGit ||= freshGit
-  if (timer) return
+  const due = Date.now() + ms
+  // Keep the pending refresh unless this one is wanted sooner (a save, or the window coming forward).
+  if (timer && timerDue <= due) return
+  if (timer) clearTimeout(timer)
+  timerDue = due
   timer = setTimeout(() => { timer = null; void rebuild() }, ms)
 }
 
@@ -95,6 +100,7 @@ function menu() {
       label: 'View',
       submenu: [
         act('Search and commands', 'CmdOrCtrl+K', 'palette'),
+        act('Show or hide sidebar', 'CmdOrCtrl+\\', 'sidebar'),
         act('Task board', 'CmdOrCtrl+B', 'board'),
         act('Refresh', 'CmdOrCtrl+R', 'refresh'),
         { type: 'separator' },
@@ -130,8 +136,7 @@ function createWindow() {
   })
   win.webContents.on('will-navigate', (e) => e.preventDefault())
   win.on('focus', () => {
-    // Catch up straight away, replacing any slow background timer.
-    if (timer) { clearTimeout(timer); timer = null }
+    // Catch up straight away; this replaces any slow background timer.
     rebuildSoon(100, true)
   })
   win.on('close', (e) => {
@@ -311,6 +316,11 @@ function ipc() {
   ipcMain.handle('task:save', async (_e, task: Task) => { await saveTask(task); await rebuild() })
   ipcMain.handle('task:remove', async (_e, id: string) => { await removeTask(id); await rebuild() })
   ipcMain.handle('plan:save', async (_e, plan) => { const saved = await savePlan(plan); rebuildSoon(0); return saved })
+  ipcMain.handle('plan:move', async (_e, id: string, projectId: string) => {
+    const moved = await movePlan(String(id), String(projectId || ''))
+    await rebuild()
+    return moved
+  })
   ipcMain.handle('plan:remove', async (_e, id: string) => { await removePlan(id); await rebuild() })
 
   ipcMain.handle('worktree:create', async (_e, projectId: string, name: string) => {

@@ -29,6 +29,10 @@ Requires Node 22.18+ (the scripts run TypeScript directly), pnpm, git, and the
   Claude finishes, when you delete it, or with `claude stop <id>`. One
   exception keeps browsing cheap: a stopped session that was woken by a single
   click, and never used, goes back to sleep when its temporary tab closes.
+- **Projects.** The picker in the title bar narrows everything (sessions,
+  worktrees, tasks and plans) to one repository, or shows all of them. Tasks
+  and plans created while a project is picked belong to it. The choice is
+  remembered between launches.
 - **Worktrees.** Each repository's worktrees with branch, uncommitted count,
   commits to push or pull, and the sessions that ran there. Start Claude or a
   shell in any of them, or create a new worktree and start a session in it.
@@ -41,7 +45,9 @@ Requires Node 22.18+ (the scripts run TypeScript directly), pnpm, git, and the
 - **Tasks.** A four-column board. A task has notes, a project, an optional plan,
   and linked sessions. "Start Claude session" opens a session with the task as
   its first prompt and links it automatically.
-- **Plans.** Markdown files in `~/.code-console/plans` with a live preview.
+- **Plans.** Markdown files with a live preview, kept in one folder per
+  project under `~/.code-console/plans`. A plan can be moved to another project
+  from its editor.
   Hand one to a new session, or turn it into a task. Plans written by Claude
   Code's plan mode (`~/.claude/plans`) are listed read-only.
 - **Terminal.** Tabs, a two-pane split, 20,000 lines of scrollback, and
@@ -55,6 +61,7 @@ Requires Node 22.18+ (the scripts run TypeScript directly), pnpm, git, and the
 | ⌘W | Close tab |
 | ⇧⌘] / ⇧⌘[ | Next / previous tab |
 | ⌘B | Task board |
+| ⌘\\ | Show or hide the sidebar |
 | ⌘R | Refresh sessions and git status |
 
 ## How it works
@@ -71,7 +78,8 @@ with `claude --bg`, joined with `claude attach`, and stopped with `claude stop`.
 | `~/.claude/jobs/*/state.json` | Background sessions and what they are waiting on |
 | `git worktree list`, `git status` | Worktrees, branches and change counts |
 
-Its own data lives in `~/.code-console`: `tasks.json`, `plans/*.md`, and
+Its own data lives in `~/.code-console`: `tasks.json`, `plans/<project>/*.md`
+(each project folder holds a `.project` file naming the repository), and
 `index-cache.json` (safe to delete; it is rebuilt). Transcripts are indexed
 incrementally, so only new bytes are read as sessions grow.
 

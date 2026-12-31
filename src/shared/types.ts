@@ -78,6 +78,8 @@ export interface Plan {
   body: string
   path: string
   updatedAt: number
+  /** The project this plan belongs to, or '' for none. */
+  projectId: string
   /** 'console' plans are editable here; 'claude' plans were written by Claude Code's plan mode. */
   source: 'console' | 'claude'
 }
@@ -160,7 +162,9 @@ export interface ConsoleApi {
   onPtyExit(cb: (id: string, code: number) => void): () => void
   saveTask(task: Task): Promise<void>
   removeTask(id: string): Promise<void>
-  savePlan(plan: { id?: string; title: string; body: string }): Promise<Plan>
+  savePlan(plan: { id?: string; title: string; body: string; projectId?: string }): Promise<Plan>
+  /** Move a plan to another project, or to none with ''. */
+  movePlan(id: string, projectId: string): Promise<Plan>
   removePlan(id: string): Promise<void>
   createWorktree(projectId: string, name: string): Promise<{ path: string } | { error: string }>
   deleteSession(id: string, opts: DeleteSessionOptions): Promise<ActionResult>
